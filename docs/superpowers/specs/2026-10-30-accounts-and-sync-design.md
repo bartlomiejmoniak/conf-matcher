@@ -1,180 +1,163 @@
 # Accounts and sync — design
 
-Spec 1 of the [roadmap](2026-10-30-roadmap.md). Status: draft for review.
+Spec 1 of the [roadmap](2026-10-30-roadmap.md). Revised 2026-12-23. Status: awaiting approval.
 
-## Goal
+Lines marked **(my call)** were not decided by the maintainer; correct any that are wrong.
 
-Let a user sign in with GitHub or Google and have their watchlist, paper profile and
-tracked papers follow them across devices — without changing anything for a user who
-never signs in, and without moving venue data out of the static build.
+## Intent
 
-Success looks like: sign in on a laptop, star three venues and track a paper; open the
-site on a phone, sign in, and see the same three venues and the same paper within a
-few seconds. Sign out, and the phone holds nothing of theirs.
+Researchers track conferences and the papers they send to them. Today that work lives in one
+browser. An account lets it follow them across devices, and is what the later pieces (deadline
+contributions, lab sharing, calendar feeds) attach to.
 
-## Scope
+**Goals**
+- Sign in, and see the same followed conferences and papers on every device within seconds.
+- Someone who never signs in keeps today's app, unchanged.
+- Follow a conference across years, not only one year's edition.
+- Everything is built and tested before any outside login provider is set up.
 
-**In:**
-- Sign-in with GitHub and Google.
-- A private profile containing display name, avatar and linked providers.
-- Sync of `cg.saved`, `cg.paper` and `cg.papers`.
-- Merging browser data into the account on first sign-in.
-- A sync status indicator.
-- Data export and account deletion.
+**Non-goals here:** contributing deadlines, reputation and ORCID linking (spec 2), the API and
+MCP server (spec 3), sharing (spec 4), calendar feeds and payment (spec 5), public profiles,
+Apple sign-in, magic links.
 
-**Out:**
-- Sign in with Apple, deferred for cost.
-- Email or magic-link sign-in.
-- Public profile pages.
-- ORCID linking and reputation (spec 2).
-- Teams and sharing (spec 4).
-- The calendar subscription URL and billing (spec 5).
-- Moving venue data into the database (spec 2).
+**It has failed if** a user's tracked work is lost or shown to someone else, or if browsing
+starts to depend on the user database being up.
 
-## Architecture
+## Decisions taken
 
-```
-static site (GitHub / Cloudflare Pages)          Supabase (free tier)
-  data/venues.json  ── unchanged ──              auth: GitHub, Google
-  React app                                      Postgres + row-level security
-    src/lib/storage.ts   localStorage (cg.*)  ◀─▶  profiles, watchlist,
-    src/lib/sync.ts      push / pull / merge       paper_profile, tracked_papers
-    src/lib/auth.ts      supabase-js session
-```
+| Decision | Choice |
+|---|---|
+| Where accounts live | Supabase free tier, EU region. The VPS keeps the side services. |
+| Sign-in | GitHub and Google, **configured last**. No magic link or Apple in the first version. |
+| Domain | A custom domain will be used; the name is still open. |
+| Following | Both a series and a single edition. |
+| Audience | A small group first. Public launch waits for a privacy notice and tested deletion. |
 
-- **Two tiers, as `CLAUDE.md` intends.** Venue data stays static and cacheable. Supabase holds user data only.
-- **No server of our own.** The browser talks to Supabase with the public anon key. Row-level security is the only thing standing between users, so every table has a policy and nothing else holds a secret.
-- **localStorage stays the working copy.** The UI keeps reading and writing `cg.*` exactly as today. `sync.ts` mirrors those keys to Supabase when a session exists, and does nothing when it doesn't. A signed-out user runs exactly today's code path.
-- **New dependency:** `@supabase/supabase-js`.
-- **Build-time config:** `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are both public by design.
-- **If they're missing, the build still works.** The app builds and runs with sign-in hidden, so forks and local development need no Supabase project.
+## Approaches considered
+
+1. **Supabase (chosen).** Login, Postgres and per-user access rules in one free service, with no
+   server of ours in the path. Cost: an outside dependency, and free projects pause after 7 idle days.
+2. **Everything on the VPS.** No outside dependency. Cost: login code, backups, patching and
+   uptime become the maintainer's job, for the one kind of data users cannot afford to lose.
+3. **Firebase.** Good login, but its document database suits papers, submissions and later lab
+   sharing poorly, and is hard to leave.
 
 ## Data model
 
-Migrations live in `supabase/migrations/` and are applied with the Supabase CLI.
+### Venues gain a series
 
-| Table | Columns | Notes |
-|---|---|---|
-| `profiles` | `id uuid pk → auth.users`, `display_name text`, `avatar_url text`, `created_at`, `updated_at` | Created by a trigger on sign-up from the provider's metadata. Spec 2 adds ORCID and reputation columns here. |
-| `watchlist` | `user_id`, `venue_id text`, `added_at`, `updated_at`, `deleted_at` | PK `(user_id, venue_id)`. Soft delete so a removal on one device propagates. |
-| `paper_profile` | `user_id pk`, `data jsonb`, `updated_at` | The `PaperProfile` object as stored today. One row per user. |
-| `tracked_papers` | `id uuid pk`, `user_id`, `venue_id text`, `title`, `stage`, `outcome`, `note`, `position int`, `updated_at`, `deleted_at` | One row per paper. `position` preserves today's per-venue ordering. |
+Every record in `venues.json` gets a permanent `seriesId` (`iclr` for `iclr-2027`). `npm run
+validate` requires it and rejects two records with the same series and year.
 
-- **`venue_id` is text, not a foreign key.** Venues aren't in the database yet, and ids are permanent by rule. An id that no longer resolves stays stored, and the UI shows it as "venue no longer in the index" rather than dropping the user's work.
-- **Row-level security on every table:** `user_id = auth.uid()` for select, insert, update and delete. `profiles` uses `id = auth.uid()`.
-- **Not synced, because they're device preferences:** `cg.theme`, `cg.timeline`, `cg.cost`.
+### User data
 
-### Required local change: papers get ids
-
-Today a tracked paper is addressed as venue id + array index (`src/lib/papers.ts`). Index
-is not stable across devices, so `TrackedPaper` gains `id: string` (a UUID from
-`crypto.randomUUID()`) and `updatedAt: string`. A one-time migration on load assigns both
-to any stored paper lacking them; `PaperRef` and the edit helpers address papers by `id`.
-This ships before, and independently of, sign-in.
-
-## Sync behaviour
-
-All merge logic is pure functions in `src/lib/sync.ts`, so it can be unit-tested without
-a network.
-
-- **Pull:**
-  - Runs on sign-in, on page load with a session, and when the tab regains focus.
-  - Fetches rows changed since the last pull (`updated_at > cg.sync.cursor`), merges them into localStorage, and re-renders.
-- **Push:**
-  - Every write through `storage.ts` that touches a synced key also records the change in `cg.sync.outbox`.
-  - The outbox is flushed (upsert) 1.5 s after the last write, and again when the browser comes back online.
-  - Entries leave the outbox only once the server confirms them.
-- **Conflicts:** last write wins per row, compared on `updated_at`.
-  - Rows are small and per-user, and the only concurrent writer is the same person on another device, so field-level merging isn't worth its complexity.
-  - Clock skew is bounded because the server overwrites `updated_at` on upsert through a trigger.
-  - The comparison uses the server value from then on.
-- **Deletes are tombstones:** `deleted_at` is set rather than the row being removed. Tombstones older than 90 days are purged by a scheduled SQL job.
-
-### First sign-in on a device that already has data
-
-| Data | Rule |
+| Table | Columns |
 |---|---|
-| Watchlist | Union of browser and account. Nothing is lost. |
-| Tracked papers | Union by `id`. Papers created anonymously have fresh UUIDs, so they never collide. |
-| Paper profile | If the account has none, upload the browser's copy. If both exist and differ, keep the account's copy and show a one-line notice offering "use this device's profile instead". |
+| `profiles` | `id` → auth user, `display_name`, `avatar_url` |
+| `follows` | `user_id`, `kind` (`series` or `edition`), `target_id`; key is all three |
+| `papers` | `id`, `user_id`, `title` |
+| `submissions` | `id`, `user_id`, `paper_id` → papers, `venue_id`, `stage`, `outcome`, `note` |
+| `paper_profile` | `user_id`, `data` (topics, target tiers, ready-by date) |
 
-### Sign-out
+- `follows`, `papers`, `submissions` and `paper_profile` also carry `updated_at`, set by the
+  server, and `deleted_at`.
+- Access rules on every table: a user reaches only their own rows. `submissions` must also point
+  at a paper of the same user.
+- Venue ids are plain text, because venues are not in the database. An id that leaves the index
+  is kept and shown as "not in the index".
+- Theme, timeline window and cost inputs stay on the device.
 
-Sign-out clears `cg.saved`, `cg.paper`, `cg.papers` and the sync keys from the device, so a
-shared computer keeps nothing. If the outbox is not empty, sign-out first attempts a flush;
-if that fails (offline) it warns that unsynced changes will be lost and asks to confirm.
+The browser stores the same shapes: `cg.follows`, and `cg.papers` as `{ papers, submissions }`.
+Data already in a browser converts on load: saved venues become edition follows, and papers use
+the permanent ids added on `claude/review-fixes`.
+
+## Following
+
+One **Follow** button. What it follows depends on the venue **(my call)**:
+- **An open deadline:** that edition, because that is what the user is about to submit to.
+- **A closed cycle or no dates yet:** the series, because the next edition is the only useful thing.
+
+Either can be switched on the watchlist row with "This year only / Every year". A followed series
+shows the edition with the next open deadline, or the most recent edition when none is open. A
+submission always belongs to one edition.
+
+## Sync
+
+The browser copy stays the one the interface reads and writes. A sync module mirrors it when
+someone is signed in and does nothing otherwise.
+
+- **Sending:** each change is queued in the browser and sent about 1.5 s after the last edit, and
+  again on reconnecting. A change leaves the queue only when the server confirms it.
+- **Receiving:** on sign-in, on load and when the tab regains focus, fetch rows changed since the
+  last fetch. A row with a queued local change keeps the local version.
+- **Two devices edit the same row:** the last change to *reach the server* wins. An old offline
+  edit can therefore overwrite a newer one; for one person's own rows that is accepted.
+- **Deletions** are marked, not removed, so other devices learn of them. Marks are purged after
+  90 days. A device away for longer refetches everything and drops local rows the server no
+  longer has, except those still queued.
+
+**First sign-in with data in the browser:** follows and papers are combined with the account's;
+two papers with the same title become one. If both sides have a paper profile, the account's is
+kept and a notice offers "use this device's instead".
+
+**Sign-out** sends anything queued, then clears the user's data from the device. If sending
+fails, it warns first.
 
 ## Interface
 
-All of it follows the Modernist design system: radius 0, 2px rules, every value from `var(--*)`, and checked in both themes.
+Modernist system, both themes.
 
-- **Header:**
-  - A "Sign in" secondary button sits after the theme toggle.
-  - Choosing it opens a small panel with "Continue with GitHub" and "Continue with Google", plus one sentence on what syncs and that signing in is optional.
-  - Signed in, the button becomes the avatar and name, which opens the account menu.
-- **Sync status:** a muted text label next to the account button, showing one of four states:
-  - "Synced"
-  - "Syncing…"
-  - "Offline — changes saved on this device"
-  - "Sync failed — retry", with a retry action
-  - There's no spinner animation.
-- **Account view** (`#/account`, a new hash route):
-  - Display name (editable) and avatar.
-  - Linked providers, with the option to link the other one.
-  - "Download my data" (JSON of every user table).
-  - "Delete account".
-- **Deletion:**
-  - Requires typing the display name to confirm.
-  - Calls a Postgres function (`security definer`, callable only by the user themselves) that deletes the auth user, and the user's rows with it.
-  - Then signs out locally.
+- **Header:** a "Sign in" button after the theme toggle; the display name once signed in.
+- **Sign-in panel:** one button per enabled provider, what gets synced, and that it is optional.
+- **Sync state:** "Synced", "Syncing", "Offline, changes saved on this device", or "Sync failed" with a retry.
+- **Account page** (`#view=account`): display name, linked providers, "Download my data" (JSON) and
+  "Delete account", confirmed by typing the display name.
+- "Stored in this browser only" on the Watchlist and Papers pages changes when signed in.
 
-## Auth details
+If Supabase is down or paused the app keeps working from the browser copy and says "Offline".
 
-- **Flow:** Supabase OAuth with PKCE.
-- **Redirect URL:** the site root (`CONFGRAPH_BASE`), configured per deployment.
-- **Hash routing:** the OAuth callback returns `?code=` in the query string, which doesn't collide with the hash routes. After the exchange the app strips the query and restores the route the user started from (saved in `sessionStorage` before the redirect).
-- **Linking providers:** Supabase identity linking for GitHub and Google. Sign-ins with the same verified email address are linked automatically.
+## Building before the logins exist
 
-## Error handling
+- Configuration is three public build values: the Supabase URL, its public key, and the list of
+  enabled providers. With none set, no sign-in appears and the site is exactly today's.
+- Development and tests use Supabase running locally, with email-and-password test accounts that
+  exist only there.
+- Going live is configuration: create the EU project, apply the migrations, then enable GitHub,
+  then Google. No code changes.
+- Secret keys go only into the Supabase dashboard, never into the repository or a chat.
 
-- **Supabase unreachable or paused:** the app works fully from localStorage and the status reads "Offline". Nothing blocks the UI.
-- **Session expired:** supabase-js refreshes it silently. If the refresh fails, the status reads "Signed out — sign in to resume sync" and local data is kept until the user acts.
-- **A row rejected by row-level security or validation:** the entry stays in the outbox, flagged as failed, and is surfaced in the account view. Sync doesn't loop retrying it.
+## Build order
 
-## Operations and cost
+1. `seriesId`, follows, and papers separated from submissions. Useful without accounts, and ships alone.
+2. Database migrations and access rules, tested locally.
+3. Sync module.
+4. Sign-in panel, account page, export and deletion; hidden until configured.
+5. Hosted Supabase project, domain, GitHub login. The small group starts here.
+6. Google login, privacy notice and a deletion test on the live project, then public launch.
 
-- **Supabase free tier:** 500 MB of database, 50k monthly active users. User rows are a few hundred bytes each, so this won't bind for a long time.
-- **Free projects pause after 7 days without activity.**
-  - Before launch, accept it.
-  - Once real users exist, either a weekly GitHub Actions job runs a trivial query, or the project moves to Supabase Pro ($25/month) when traffic justifies it.
-- **Backups:** the free tier has no point-in-time restore. A weekly GitHub Actions job runs `pg_dump` into a private storage bucket.
-- **Privacy:**
-  - Users are in the EU, so a short privacy notice is required: what is stored, why, the processor (Supabase, EU region), and how to export or delete.
-  - The project is created in an EU region.
-  - The notice is linked from the sign-in panel.
+## Operations
+
+- A weekly VPS job queries the project, which stops the free tier pausing it, and stores a
+  database dump on the VPS, since the free tier has no restore.
+- 500 MB and 50,000 monthly users are far beyond the first group's needs.
 
 ## Testing
 
-- **Unit tests (vitest), with the merge logic in `src/lib/sync.ts` written test-first:**
-  - Union rules.
-  - Last-write-wins.
-  - Tombstones.
-  - Outbox flush and retain on failure.
-  - The paper-id migration.
-- **Row-level security tests:** SQL tests run against a local Supabase (`supabase start`). User A can't read, write or delete user B's rows in any table, and an anonymous caller gets nothing.
-- **Manual check before release:**
-  - The two-browser scenario from **Goal**: sign in, star, track, sign out.
-  - Offline edits, then reconnect.
-  - First sign-in with existing browser data.
-  - Account deletion.
-  - Both themes.
-- **Existing suite:** `npm test`, `npm run typecheck` and `npm run validate` must stay green. The build with no Supabase config must still succeed.
+- **Unit, written first:** conversion of old browser data, follow resolution, merging, the queue,
+  deletion marks and the 90-day case.
+- **Access rules, against local Supabase:** user A cannot read, change or delete user B's rows in
+  any table, or attach a submission to B's paper; a signed-out caller gets nothing.
+- **In a browser:** two sessions staying in step, offline edits, first sign-in with existing data,
+  sign-out leaving nothing behind, deletion, both themes.
+- The build with no Supabase configuration still passes and shows no sign-in.
 
-## Docs to update alongside
+## Left to the builder
 
-- `README.md` — run instructions with and without Supabase.
-- `docs/DEPLOYMENT.md` — Supabase project setup, the redirect URL for each host, and the env vars.
-- `HANDOFF.md` — account and sync states.
-- `CLAUDE.md`:
-  - the layout adds `supabase/`;
-  - the architecture note becomes "user data lives in Supabase; venue data stays static".
+File layout, the exact queue format, SQL details, and wording not quoted above.
+
+## Afterwards: more precise deadlines
+
+A separate small change, not part of this spec. Deadlines now close at the end of their day in
+their own timezone. To go further, a deadline gains an optional `time` ("17:00") and accepts
+named timezones ("America/New_York"), which handle daylight saving. It is filled only where the
+CFP states it, and the contribution add-on should capture it from the start.
