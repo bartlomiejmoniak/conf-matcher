@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { fmtDate, fmtRange, todayISO } from '../lib/dates';
+import { fmtDate, fmtRange } from '../lib/dates';
 import { fmtMoney } from '../lib/costing';
-import { effectiveDate } from '../lib/matching';
+import { closesAt, effectiveDate } from '../lib/matching';
 import { Timeline, TimelineWindow, type Lane } from '../components/Timeline';
-import { KEYS, read, write } from '../lib/storage';
+import { asSpan, KEYS, read, write } from '../lib/storage';
 import { AcceptanceText, EmptyState, SmallLabel, place } from '../components/Bits';
 import type { ViewProps } from './shared';
 import { Flag, ICON_SM, X } from '../components/Icons';
@@ -14,7 +14,7 @@ interface Props extends ViewProps {
 
 export default function Compare({ compare, byId, data, toggleCompare, openDetail, browse }: Props) {
   const venues = compare.map((id) => byId.get(id)).filter((v): v is NonNullable<typeof v> => Boolean(v));
-  const [spanDays, setSpanDays] = useState<number>(() => read(KEYS.timeline, 365));
+  const [spanDays, setSpanDays] = useState<number>(() => read(KEYS.timeline, asSpan));
   const setSpan = (d: number) => { setSpanDays(d); write(KEYS.timeline, d); };
 
   if (venues.length === 0) {
@@ -29,16 +29,17 @@ export default function Compare({ compare, byId, data, toggleCompare, openDetail
     );
   }
 
-  const today = todayISO();
+  const now = Date.now();
   const lanes: Lane[] = venues.map((v) => ({
     id: v.id,
     name: v.name,
     onNameClick: () => openDetail(v.id),
     emptyNote: v.deadlines.length ? 'No deadline inside this window' : 'No dates published',
-    marks: v.deadlines.map((d) => {
-      const iso = effectiveDate(d);
-      return { iso, label: d.stage, muted: iso < today };
-    }),
+    marks: v.deadlines.map((d) => ({
+      iso: effectiveDate(d),
+      label: d.stage,
+      muted: closesAt(d, data.taxonomy) <= now,
+    })),
   }));
 
   const displayed = Object.entries(data.taxonomy.rankingSources).filter(([k, s]) => !k.startsWith('$') && s.displayed);

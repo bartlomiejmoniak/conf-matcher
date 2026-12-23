@@ -25,7 +25,7 @@ opening `index.html` off the filesystem trips the browser's local-file restricti
 | --- | --- |
 | `npm run dev` | Dev server |
 | `npm run validate` | The `DATA_GUIDE.md` "before committing" checks, as code |
-| `npm test` | Parser and match-band regressions (100 tests) |
+| `npm test` | Domain-layer regressions (189 tests) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run build` | Validates, typechecks, builds to `dist/` |
 | `npm run build:venues` | Re-runs the repair/quarantine pipeline over the raw research dump |
@@ -37,7 +37,7 @@ the build rather than shipping.
 
 ```
 data/                   the content contract — hand-edited, the source of truth
-  venues.json           42 shipping venue records
+  venues.json           60 shipping venue records
   venues.pending.json   17 quarantined records, each with its _quarantine reason
   venue.schema.json     authoritative field list (see docs/SCHEMA_CHANGES.md)
   taxonomy.json         controlled vocabularies
@@ -71,8 +71,9 @@ for what that buys you: the whole read path runs free.
 *partial*. Fit sort orders by band, then overlap count, then target tier, then CORE tier,
 then deadline proximity.
 
-**The countdown is derived, never stored.** The app takes the first deadline still in the
-future. A chain that has entirely passed reads as "cycle closed" with no extra flag; a venue
+**The countdown is derived, never stored.** The app takes the first deadline still open. A
+deadline closes when its day ends in its own timezone, so an AoE one stays open until noon UTC
+the next day, and the last day counts down in hours. A chain that has entirely passed reads as "cycle closed" with no extra flag; a venue
 that published no dates reads as "no dates published". Those are different states and the UI
 says which.
 
@@ -105,7 +106,8 @@ Then `npm run validate`.
 
 ## Data status
 
-42 of the 59 researched records ship. 17 are quarantined in `data/venues.pending.json`,
+60 records ship: 42 of the 59 researched ones, plus 18 from the maintainer's own table. The
+other 17 are quarantined in `data/venues.pending.json`,
 each with its reason — 13 for having no source URL, 2 journal special issues the venue model
 has no slot for, 1 summer school with no submission deadline, and 1 workshop whose host
 conference is not in the index. See [docs/SCHEMA_CHANGES.md](docs/SCHEMA_CHANGES.md) for the

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DataIssue, Filters, PaperProfile, TrackedPaper, Venue, VenueView } from './lib/types';
 import { loadData } from './lib/data';
 import { toView } from './lib/matching';
-import { KEYS, read, write } from './lib/storage';
+import { asCosts, asProfile, asSaved, asTheme, KEYS, read, write } from './lib/storage';
+import { asPapers } from './lib/papers';
 import { DEFAULT_FILTERS, parseHash, toHash, type UrlState } from './lib/urlState';
 import Browse from './views/Browse';
 import Detail from './views/Detail';
@@ -13,8 +14,6 @@ import { EmptyState } from './components/Bits';
 import type { CostInputs } from './lib/costing';
 import { Flag, ICON, Moon, Sun } from './components/Icons';
 
-const DEFAULT_PAPER: PaperProfile = { topics: [], tiers: [], readyBy: '' };
-
 type Loaded = Awaited<ReturnType<typeof loadData>>;
 type DataState = { status: 'loading' } | { status: 'ready'; data: Loaded } | { status: 'error'; message: string };
 
@@ -22,11 +21,11 @@ export default function App() {
   const [dataState, setDataState] = useState<DataState>({ status: 'loading' });
 
   // ── persisted preferences ────────────────────────────────────────────────
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => read(KEYS.theme, 'light' as 'light' | 'dark'));
-  const [saved, setSaved] = useState<string[]>(() => read<string[]>(KEYS.saved, []));
-  const [paper, setPaper] = useState<PaperProfile>(() => ({ ...DEFAULT_PAPER, ...read(KEYS.paper, DEFAULT_PAPER) }));
-  const [papers, setPapers] = useState<Record<string, TrackedPaper[]>>(() => read(KEYS.papers, {}));
-  const [costs, setCosts] = useState<Record<string, CostInputs>>(() => read(KEYS.cost, {}));
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => read(KEYS.theme, asTheme));
+  const [saved, setSaved] = useState<string[]>(() => read(KEYS.saved, asSaved));
+  const [paper, setPaper] = useState<PaperProfile>(() => read(KEYS.paper, asProfile));
+  const [papers, setPapers] = useState<Record<string, TrackedPaper[]>>(() => read(KEYS.papers, asPapers));
+  const [costs, setCosts] = useState<Record<string, CostInputs>>(() => read(KEYS.cost, asCosts));
 
   // ── shareable state, mirrored into the URL hash ──────────────────────────
   const [url, setUrl] = useState<UrlState>(() => parseHash(window.location.hash));
@@ -73,13 +72,20 @@ export default function App() {
   // ── derived view model ───────────────────────────────────────────────────
   const ready = dataState.status === 'ready' ? dataState.data : null;
 
+  // Deadlines close while the page is open, so the countdowns are re-derived every minute.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
   const views: VenueView[] = useMemo(() => {
     if (!ready) return [];
     const names = new Map(ready.venues.map((v: Venue) => [v.id, v.name]));
     return ready.venues.map((v: Venue) =>
-      toView(v, ready.taxonomy, paper, v.hostVenueId ? names.get(v.hostVenueId) ?? null : null)
+      toView(v, ready.taxonomy, paper, v.hostVenueId ? names.get(v.hostVenueId) ?? null : null, now)
     );
-  }, [ready, paper]);
+  }, [ready, paper, now]);
 
   const byId = useMemo(() => new Map(views.map((v) => [v.id, v])), [views]);
 

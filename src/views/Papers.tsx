@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import type { TrackedPaper } from '../lib/types';
-import { fmtDate, todayISO } from '../lib/dates';
-import { addPaper, groupByTitle, removePaper, updatePaper } from '../lib/papers';
+import { fmtDate } from '../lib/dates';
+import { addPaper, groupPapers, linkByTitle, removePaper, updatePaper } from '../lib/papers';
 import { EmptyState, SmallLabel } from '../components/Bits';
 import { PaperEditor, StageBar } from '../components/PaperEditor';
 import { Timeline, TimelineWindow, type Lane } from '../components/Timeline';
-import { KEYS, read, write } from '../lib/storage';
+import { asSpan, KEYS, read, write } from '../lib/storage';
 import { ChevronDown, ChevronUp, ICON } from '../components/Icons';
 import type { ViewProps } from './shared';
 
@@ -24,11 +24,10 @@ interface Props extends ViewProps {
  */
 export default function Papers({ papers, saved, byId, data, setPapers, openDetail, browse }: Props) {
   const [open, setOpen] = useState<string | null>(null);
-  const [spanDays, setSpanDays] = useState<number>(() => read(KEYS.timeline, 365));
+  const [spanDays, setSpanDays] = useState<number>(() => read(KEYS.timeline, asSpan));
   const setSpan = (d: number) => { setSpanDays(d); write(KEYS.timeline, d); };
 
-  const groups = groupByTitle(papers);
-  const today = todayISO();
+  const groups = groupPapers(papers);
 
   if (groups.length === 0) {
     return (
@@ -51,7 +50,7 @@ export default function Papers({ papers, saved, byId, data, setPapers, openDetai
     marks: g.entries.flatMap(({ venueId }) => {
       const v = byId.get(venueId);
       if (!v?.nextDeadline) return [];
-      return [{ iso: v.nextDeadline.effectiveDate, label: v.name, muted: v.nextDeadline.effectiveDate < today }];
+      return [{ iso: v.nextDeadline.effectiveDate, label: v.name }];
     }),
   }));
 
@@ -103,11 +102,11 @@ export default function Papers({ papers, saved, byId, data, setPapers, openDetai
             {/* Collapsed: one line per venue, so the state of the whole paper reads at a glance. */}
             {!isOpen && (
               <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-                {g.entries.map(({ venueId, index, paper }) => {
+                {g.entries.map(({ venueId, paper }) => {
                   const v = byId.get(venueId);
                   return (
                     <div
-                      key={`${venueId}-${index}`}
+                      key={paper.id}
                       style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 240px) 1fr auto', gap: 12, alignItems: 'center' }}
                     >
                       <div style={{ minWidth: 0 }}>
@@ -130,7 +129,7 @@ export default function Papers({ papers, saved, byId, data, setPapers, openDetai
                       <StageBar
                         stages={data.taxonomy.paperStages}
                         current={paper.stage}
-                        onPick={(stage) => setPapers((prev) => updatePaper(prev, venueId, index, { stage }))}
+                        onPick={(stage) => setPapers((prev) => updatePaper(prev, paper.id, { stage }))}
                         compact
                       />
 
@@ -145,14 +144,15 @@ export default function Papers({ papers, saved, byId, data, setPapers, openDetai
 
             {isOpen && (
               <div className="cg-in" style={{ paddingTop: 14, marginTop: 12, borderTop: '1px solid var(--color-divider)' }}>
-                {g.entries.map(({ venueId, index, paper }) => (
+                {g.entries.map(({ venueId, paper }) => (
                   <PaperEditor
-                    key={`${venueId}-${index}`}
+                    key={paper.id}
                     paper={paper}
                     taxonomy={data.taxonomy}
                     context={byId.get(venueId)?.name ?? venueId}
-                    onChange={(patch) => setPapers((prev) => updatePaper(prev, venueId, index, patch))}
-                    onRemove={() => setPapers((prev) => removePaper(prev, venueId, index))}
+                    onChange={(patch) => setPapers((prev) => updatePaper(prev, paper.id, patch))}
+                    onTitleDone={() => setPapers((prev) => linkByTitle(prev, paper.id))}
+                    onRemove={() => setPapers((prev) => removePaper(prev, paper.id))}
                   />
                 ))}
                 {/* Aiming the same paper at another venue is the common next move, and it
@@ -161,11 +161,7 @@ export default function Papers({ papers, saved, byId, data, setPapers, openDetai
                   exclude={g.entries.map((e) => e.venueId)}
                   options={saved.flatMap((id) => { const v = byId.get(id); return v ? [{ id: v.id, name: v.name }] : []; })}
                   onAdd={(venueId) =>
-                    setPapers((prev) => {
-                      const next = addPaper(prev, venueId, data.taxonomy);
-                      const list = next[venueId]!;
-                      return updatePaper(next, venueId, list.length - 1, { title: g.title });
-                    })
+                    setPapers((prev) => addPaper(prev, venueId, data.taxonomy, { paperId: g.key, title: g.title }))
                   }
                 />
               </div>

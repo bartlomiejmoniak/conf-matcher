@@ -80,6 +80,8 @@ export interface Taxonomy {
   blindingTypes: Blinding[];
   rankingSources: Record<string, { label: string; assessedLabel: string; displayed: boolean }>;
   integrityLevels: string[];
+  /** Deadline timezone labels → hours from UTC. `unstated` labels carry no usable hour. */
+  timezones: { default: string; offsets: Record<string, number>; unstated: string[] };
   paperStages: string[];
   paperOutcomes: string[];
 }
@@ -98,9 +100,12 @@ export interface Lexicon {
 export type MatchBand = 'strong' | 'partial' | 'weak';
 
 export interface VenueView extends Venue {
-  /** First deadline still in the future, or null when the cycle has closed / none published. */
+  /** First deadline still open, or null when the cycle has closed / none published. */
   nextDeadline: (Deadline & { effectiveDate: string }) | null;
+  /** Whole days left in the deadline's own timezone; 0 on its last day. */
   daysLeft: number | null;
+  /** Whole hours until it closes, or null when the venue states no usable timezone. */
+  hoursLeft: number | null;
   /** true when the venue published deadlines and every one of them has passed. */
   cycleClosed: boolean;
   hostName: string | null;
@@ -126,6 +131,10 @@ export interface PaperProfile {
 }
 
 export interface TrackedPaper {
+  /** This submission. Permanent. */
+  id: string;
+  /** The work behind it, shared by every submission of the same paper. Permanent. */
+  paperId: string;
   title: string;
   stage: string;
   outcome: string;

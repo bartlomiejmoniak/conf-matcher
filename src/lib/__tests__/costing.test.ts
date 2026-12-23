@@ -53,7 +53,7 @@ describe('defaults', () => {
   });
 });
 
-describe('tierOnDate picks the cheapest rate still open', () => {
+describe('tierOnDate picks the earliest rate still open', () => {
   const tiers = [
     tier({ label: 'early-bird', amount: 650, cutoff: '2026-04-30' }),
     tier({ label: 'regular', amount: 900, cutoff: '2026-06-01' }),
@@ -74,6 +74,11 @@ describe('tierOnDate picks the cheapest rate still open', () => {
 
   it('is inclusive of the cutoff day itself', () => {
     expect(tierOnDate(tiers, '2026-04-30')).toBe(0);
+  });
+
+  it('never hands out a cheaper uncapped rate the reader may not qualify for', () => {
+    const withStudent = [tier({ label: 'student', amount: 200, cutoff: null }), ...tiers];
+    expect(tierOnDate(withStudent, '2026-03-01')).toBe(1);
   });
 
   it('is null for an empty table', () => {

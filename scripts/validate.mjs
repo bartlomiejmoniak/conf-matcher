@@ -29,6 +29,7 @@ const venues = doc.venues ?? [];
 const ids = new Set();
 const TOPICS = new Set(taxonomy.topics);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const ZONES = new Set([...Object.keys(taxonomy.timezones.offsets), ...taxonomy.timezones.unstated]);
 const ID_FORMAT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 // ── per-record ──────────────────────────────────────────────────────────────
@@ -50,6 +51,7 @@ for (const v of venues) {
   }
   if (dates.some((d, i) => i > 0 && d < dates[i - 1])) at('deadlines are not in ascending date order');
   for (const d of v.deadlines ?? []) {
+    if (d.timezone && !ZONES.has(d.timezone)) at(`"${d.stage}" timezone "${d.timezone}" is not in taxonomy.json#/timezones`);
     if (d.extendedTo && d.extendedTo <= d.date) at(`"${d.stage}" extendedTo ${d.extendedTo} is not after the original ${d.date}`);
     if (d.extendedTo && !d.extensionNote) warn(`${v.id}: "${d.stage}" is extended with no extensionNote`);
   }
@@ -137,6 +139,9 @@ for (const v of venues) {
 }
 
 // ── taxonomy is internally consistent ───────────────────────────────────────
+if (typeof taxonomy.timezones.offsets[taxonomy.timezones.default] !== 'number') {
+  err('taxonomy timezones.default has no offset');
+}
 // The tier rules and the window presets moved out of the code and into this file, so
 // they are now data that can be wrong. A tier naming a ranking source that does not
 // exist would silently match nothing.

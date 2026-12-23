@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { expandTopics, matchBand, sortVenues, toView } from '../matching';
-import type { PaperProfile, Taxonomy, Venue } from '../types';
+import type { Deadline, PaperProfile, Taxonomy, Venue } from '../types';
 
 const taxonomy: Taxonomy = JSON.parse(readFileSync('data/taxonomy.json', 'utf8'));
 
@@ -52,7 +52,7 @@ describe('match bands', () => {
 });
 
 describe('countdown', () => {
-  const today = '2026-08-21';
+  const today = Date.UTC(2026, 7, 21, 12); // 21 Aug begins, AoE
 
   it('picks the first deadline still in the future', () => {
     const v = toView(venue({ deadlines: [
@@ -89,8 +89,39 @@ describe('countdown', () => {
   });
 });
 
+describe('a deadline closes when its day ends in its own timezone', () => {
+  const at = (iso: string, deadline: Partial<Deadline> = {}) =>
+    toView(venue({ deadlines: [{ stage: 'Paper', date: '2026-09-25', ...deadline }] }), taxonomy, paper(), null, Date.parse(iso));
+
+  it('keeps an AoE deadline open until noon UTC the next day', () => {
+    const v = at('2026-09-26T11:30:00Z');
+    expect(v.nextDeadline?.stage).toBe('Paper');
+    expect(v.daysLeft).toBe(0);
+    expect(v.hoursLeft).toBe(0);
+    expect(at('2026-09-26T12:00:00Z').cycleClosed).toBe(true);
+  });
+
+  it('closes an HST deadline two hours before an AoE one', () => {
+    expect(at('2026-09-26T09:59:00Z', { timezone: 'HST' }).cycleClosed).toBe(false);
+    expect(at('2026-09-26T10:00:00Z', { timezone: 'HST' }).cycleClosed).toBe(true);
+  });
+
+  it('counts calendar days in the deadline timezone, then hours', () => {
+    expect(at('2026-09-24T12:00:00Z').daysLeft).toBe(1);
+    const lastDay = at('2026-09-25T19:00:00Z');
+    expect(lastDay.daysLeft).toBe(0);
+    expect(lastDay.hoursLeft).toBe(17);
+  });
+
+  it('claims no hour when the venue states no usable timezone', () => {
+    const v = at('2026-09-26T11:30:00Z', { timezone: 'see CFP' });
+    expect(v.daysLeft).toBe(0);
+    expect(v.hoursLeft).toBeNull();
+  });
+});
+
 describe('sorting', () => {
-  const today = '2026-08-21';
+  const today = Date.UTC(2026, 7, 21, 12); // 21 Aug begins, AoE
   const mk = (over: Partial<Venue>, p = paper()) => toView(venue(over), taxonomy, p, null, today);
 
   it('fit orders by band, then overlap count, then target tier', () => {

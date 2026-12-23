@@ -94,7 +94,7 @@ export default function Detail({ id, back, byId, data, saved, compare, costs, se
                 {fmtDate(v.nextDeadline.effectiveDate)} ({v.nextDeadline.timezone ?? 'AoE'})
               </div>
               <div style={{ color: 'var(--color-accent-700)', fontSize: 13, marginTop: 2 }}>
-                {relative(v.daysLeft ?? 0)}
+                {relative(v.daysLeft ?? 0, v.hoursLeft)}
               </div>
             </>
           ) : (

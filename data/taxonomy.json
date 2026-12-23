@@ -67,6 +67,12 @@
     "Scandal on record",
     "Quality concerns"
   ],
+  "timezones": {
+    "$comment": "Every `timezone` a deadline may carry, as hours from UTC. A deadline closes when its day ends there. `unstated` labels mean the CFP gives no usable timezone: the deadline is treated as `default` so it never closes early, and no hour is claimed for it.",
+    "default": "AoE",
+    "offsets": { "AoE": -12, "HST": -10, "UTC": 0 },
+    "unstated": ["see CFP"]
+  },
   "paperStages": ["Drafting", "Submitted", "Under review", "Rebuttal", "Decision", "Camera-ready"],
   "paperOutcomes": ["Pending", "Accepted", "Rejected"]
 }
