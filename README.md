@@ -38,6 +38,7 @@ the build rather than shipping.
 ```
 data/                   the content contract — hand-edited, the source of truth
   venues.json           60 shipping venue records
+  series.json           the conference series those records are editions of
   venues.pending.json   17 quarantined records, each with its _quarantine reason
   venue.schema.json     authoritative field list (see docs/SCHEMA_CHANGES.md)
   taxonomy.json         controlled vocabularies

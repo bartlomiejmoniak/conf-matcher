@@ -82,6 +82,14 @@ table yet. That is the honest state, and it is the state the cost estimator is b
 with no tier to select, it takes a hand-entered figure instead of implying a price the data
 does not have.
 
+## Round 3 — `seriesId`
+
+Every record is one edition, so nothing tied `iclr-2027` to `iclr-2028`, and a watchlist went
+stale each year. `seriesId` is required and names an entry in the new `data/series.json`. The
+values were taken from the existing ids; no venue id changed. The series name is not an
+identity, because different conferences share acronyms: see `distinguisher` in
+`data/series.schema.json`.
+
 ## Promoting a quarantined record
 
 `data/venues.pending.json` holds every record that failed a shipping gate, each with its
@@ -90,5 +98,6 @@ never renames it and never orphans a saved watchlist entry.
 
 1. Fix what the `_quarantine` reason names — usually adding the CFP URL to `source.urls`.
 2. Delete the `_quarantine` key.
-3. Move the record into `data/venues.json` and set `updated` to today.
-4. `npm run validate`.
+3. Add its `seriesId`, and the series to `data/series.json` if it is new.
+4. Move the record into `data/venues.json` and set `updated` to today.
+5. `npm run validate`.

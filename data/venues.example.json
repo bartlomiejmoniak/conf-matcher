@@ -5,6 +5,7 @@
   "venues": [
     {
       "id": "iclr-2027",
+      "seriesId": "iclr",
       "name": "ICLR 2027",
       "fullName": "International Conference on Learning Representations",
       "kind": "conference",
@@ -49,6 +50,7 @@
     },
     {
       "id": "ws-adversarial-robustness-2027",
+      "seriesId": "ws-adversarial-robustness",
       "name": "Adversarial Robustness in the Wild",
       "fullName": "Workshop on adversarial robustness under distribution shift",
       "kind": "workshop",

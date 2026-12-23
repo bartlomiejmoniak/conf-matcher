@@ -17,6 +17,7 @@ src/lib/             the domain layer — matching, parser, filtering, loading, 
 src/views/           Browse · Detail · Compare · Watchlist
 src/components/      shared primitives (Bits.tsx) and the result row
 data/venues.json     venue records — 60 shipping
+data/series.json     conference series; every venue record is one edition of one
 data/venues.pending.json  quarantined records, each with a `_quarantine` reason. NOT loaded
 data/taxonomy.json   controlled vocabularies (topics, formats, ranking sources, deadline timezones, paper stages)
 data/query-lexicon.json  trigger words for the plain-language search bar

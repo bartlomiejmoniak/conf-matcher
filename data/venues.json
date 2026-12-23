@@ -5,6 +5,7 @@
   "venues": [
     {
       "id": "3dor-2026",
+      "seriesId": "3dor",
       "name": "3DOR 2026",
       "fullName": "Symposium on 3D Object Retrieval",
       "kind": "conference",
@@ -69,6 +70,7 @@
     },
     {
       "id": "3dv-2027",
+      "seriesId": "3dv",
       "name": "3DV 2027",
       "fullName": "International Conference on 3D Vision",
       "kind": "conference",
@@ -125,6 +127,7 @@
     },
     {
       "id": "aaai-2026",
+      "seriesId": "aaai",
       "name": "AAAI-26",
       "fullName": "AAAI Conference on Artificial Intelligence",
       "kind": "conference",
@@ -204,6 +207,7 @@
     },
     {
       "id": "aaai-2027",
+      "seriesId": "aaai",
       "name": "AAAI-27",
       "fullName": "AAAI Conference on Artificial Intelligence",
       "kind": "conference",
@@ -277,6 +281,7 @@
     },
     {
       "id": "aamas-2026",
+      "seriesId": "aamas",
       "name": "AAMAS 2026",
       "fullName": "International Conference on Autonomous Agents and Multiagent Systems",
       "kind": "conference",
@@ -333,6 +338,7 @@
     },
     {
       "id": "accv-2026",
+      "seriesId": "accv",
       "name": "ACCV 2026",
       "fullName": "Asian Conference on Computer Vision",
       "kind": "conference",
@@ -398,6 +404,7 @@
     },
     {
       "id": "acivs-2026",
+      "seriesId": "acivs",
       "name": "ACIVS 2026",
       "fullName": "Advanced Concepts for Intelligent Vision Systems",
       "kind": "conference",
@@ -462,6 +469,7 @@
     },
     {
       "id": "acl-2026",
+      "seriesId": "acl",
       "name": "ACL 2026",
       "fullName": "Annual Meeting of the Association for Computational Linguistics",
       "kind": "conference",
@@ -539,6 +547,7 @@
     },
     {
       "id": "acmmm-2026",
+      "seriesId": "acmmm",
       "name": "ACM MM 2026",
       "fullName": "ACM International Conference on Multimedia",
       "kind": "conference",
@@ -612,6 +621,7 @@
     },
     {
       "id": "aistats-2026",
+      "seriesId": "aistats",
       "name": "AISTATS 2026",
       "fullName": "International Conference on Artificial Intelligence and Statistics",
       "kind": "conference",
@@ -665,6 +675,7 @@
     },
     {
       "id": "avss-2026",
+      "seriesId": "avss",
       "name": "AVSS 2026",
       "fullName": "IEEE International Conference on Advanced Video and Signal-Based Systems",
       "kind": "conference",
@@ -737,6 +748,7 @@
     },
     {
       "id": "bmvc-2026",
+      "seriesId": "bmvc",
       "name": "BMVC 2026",
       "fullName": "British Machine Vision Conference",
       "kind": "conference",
@@ -814,6 +826,7 @@
     },
     {
       "id": "cbmi-2026",
+      "seriesId": "cbmi",
       "name": "CBMI 2026",
       "fullName": "22nd International Conference on Content-based Multimedia Indexing",
       "kind": "conference",
@@ -879,6 +892,7 @@
     },
     {
       "id": "colm-2026",
+      "seriesId": "colm",
       "name": "COLM 2026",
       "fullName": "Conference on Language Modeling",
       "kind": "conference",
@@ -936,6 +950,7 @@
     },
     {
       "id": "cvc-2027",
+      "seriesId": "cvc",
       "name": "CVC 2027",
       "fullName": "Computer Vision Conference",
       "kind": "conference",
@@ -991,6 +1006,7 @@
     },
     {
       "id": "cvpr-2026",
+      "seriesId": "cvpr",
       "name": "CVPR 2026",
       "fullName": "IEEE/CVF Conference on Computer Vision and Pattern Recognition",
       "kind": "conference",
@@ -1072,6 +1088,7 @@
     },
     {
       "id": "das-2026",
+      "seriesId": "das",
       "name": "DAS 2026",
       "fullName": "IAPR International Workshop on Document Analysis Systems",
       "kind": "conference",
@@ -1128,6 +1145,7 @@
     },
     {
       "id": "dgmm-2027",
+      "seriesId": "dgmm",
       "name": "DGMM 2027",
       "fullName": "Discrete Geometry and Mathematical Morphology",
       "kind": "conference",
@@ -1185,6 +1203,7 @@
     },
     {
       "id": "eccv-2026",
+      "seriesId": "eccv",
       "name": "ECCV 2026",
       "fullName": "European Conference on Computer Vision",
       "kind": "conference",
@@ -1290,6 +1309,7 @@
     },
     {
       "id": "emnlp-2026",
+      "seriesId": "emnlp",
       "name": "EMNLP 2026",
       "fullName": "Conference on Empirical Methods in Natural Language Processing",
       "kind": "conference",
@@ -1360,6 +1380,7 @@
     },
     {
       "id": "euvip-2026",
+      "seriesId": "euvip",
       "name": "EUVIP 2026",
       "fullName": "European Visual Information Processing Conference",
       "kind": "conference",
@@ -1421,6 +1442,7 @@
     },
     {
       "id": "gcpr-2026",
+      "seriesId": "gcpr",
       "name": "GCPR 2026",
       "fullName": "48th DAGM German Conference on Pattern Recognition",
       "kind": "conference",
@@ -1486,6 +1508,7 @@
     },
     {
       "id": "iccv-2027",
+      "seriesId": "iccv",
       "name": "ICCV 2027",
       "fullName": "International Conference on Computer Vision",
       "kind": "conference",
@@ -1547,6 +1570,7 @@
     },
     {
       "id": "iclr-2027",
+      "seriesId": "iclr",
       "name": "ICLR 2027",
       "fullName": "International Conference on Learning Representations",
       "kind": "conference",
@@ -1626,6 +1650,7 @@
     },
     {
       "id": "icmi-2026",
+      "seriesId": "icmi",
       "name": "ICMI 2026",
       "fullName": "28th International Conference on Multimodal Interaction",
       "kind": "conference",
@@ -1709,6 +1734,7 @@
     },
     {
       "id": "icml-2026",
+      "seriesId": "icml",
       "name": "ICML 2026",
       "fullName": "International Conference on Machine Learning",
       "kind": "conference",
@@ -1789,6 +1815,7 @@
     },
     {
       "id": "icpr-2026",
+      "seriesId": "icpr",
       "name": "ICPR 2026",
       "fullName": "International Conference on Pattern Recognition",
       "kind": "conference",
@@ -1900,6 +1927,7 @@
     },
     {
       "id": "icpr-2027",
+      "seriesId": "icpr",
       "name": "ICPR 2027",
       "fullName": "International Conference on Pattern Recognition (Virtual)",
       "kind": "conference",
@@ -1965,6 +1993,7 @@
     },
     {
       "id": "ijcai-2026",
+      "seriesId": "ijcai",
       "name": "IJCAI-ECAI 2026",
       "fullName": "International Joint Conference on Artificial Intelligence / European Conference on AI",
       "kind": "conference",
@@ -2039,6 +2068,7 @@
     },
     {
       "id": "ijcb-2026",
+      "seriesId": "ijcb",
       "name": "IJCB 2026",
       "fullName": "IEEE International Joint Conference on Biometrics",
       "kind": "conference",
@@ -2103,6 +2133,7 @@
     },
     {
       "id": "ipmi-2027",
+      "seriesId": "ipmi",
       "name": "IPMI 2027",
       "fullName": "Information Processing in Medical Imaging",
       "kind": "conference",
@@ -2159,6 +2190,7 @@
     },
     {
       "id": "isc2-2026",
+      "seriesId": "isc2",
       "name": "IEEE ISC2 2026",
       "fullName": "12th IEEE International Smart Cities Conference",
       "kind": "conference",
@@ -2216,6 +2248,7 @@
     },
     {
       "id": "ivcnz-2026",
+      "seriesId": "ivcnz",
       "name": "IVCNZ 2026",
       "fullName": "International Conference on Image and Vision Computing New Zealand",
       "kind": "conference",
@@ -2280,6 +2313,7 @@
     },
     {
       "id": "miccai-2026",
+      "seriesId": "miccai",
       "name": "MICCAI 2026",
       "fullName": "International Conference on Medical Image Computing and Computer-Assisted Intervention",
       "kind": "conference",
@@ -2358,6 +2392,7 @@
     },
     {
       "id": "mipr-2026",
+      "seriesId": "mipr",
       "name": "MIPR 2026",
       "fullName": "IEEE International Conference on Multimedia Information Processing and Retrieval",
       "kind": "conference",
@@ -2412,6 +2447,7 @@
     },
     {
       "id": "neurips-2026",
+      "seriesId": "neurips",
       "name": "NeurIPS 2026",
       "fullName": "Conference on Neural Information Processing Systems",
       "kind": "conference",
@@ -2493,6 +2529,7 @@
     },
     {
       "id": "o3dm-lc3d-2026",
+      "seriesId": "o3dm-lc3d",
       "name": "O3DM/LC3D 2026",
       "fullName": "ISPRS Optical 3D Metrology & 9th Intl. Workshop Low Cost 3D",
       "kind": "conference",
@@ -2549,6 +2586,7 @@
     },
     {
       "id": "rss-2026",
+      "seriesId": "rss",
       "name": "RSS 2026",
       "fullName": "Robotics: Science and Systems",
       "kind": "conference",
@@ -2603,6 +2641,7 @@
     },
     {
       "id": "scia-2027",
+      "seriesId": "scia",
       "name": "SCIA 2027",
       "fullName": "Scandinavian Conference on Image Analysis",
       "kind": "conference",
@@ -2666,6 +2705,7 @@
     },
     {
       "id": "smc-2026",
+      "seriesId": "smc",
       "name": "SMC 2026",
       "fullName": "IEEE International Conference on Systems, Man, and Cybernetics",
       "kind": "conference",
@@ -2737,6 +2777,7 @@
     },
     {
       "id": "ssspr-2026",
+      "seriesId": "ssspr",
       "name": "S+SSPR 2026",
       "fullName": "Joint IAPR International Workshops on Statistical, Structural and Syntactic Pattern Recognition",
       "kind": "conference",
@@ -2802,6 +2843,7 @@
     },
     {
       "id": "wacv-2027",
+      "seriesId": "wacv",
       "name": "WACV 2027",
       "fullName": "IEEE/CVF Winter Conference on Applications of Computer Vision",
       "kind": "conference",
@@ -2892,6 +2934,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "ijcai-2027",
+      "seriesId": "ijcai",
       "name": "IJCAI 2027",
       "fullName": "International Joint Conference on Artificial Intelligence",
       "location": {
@@ -2943,6 +2986,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "icml-2027",
+      "seriesId": "icml",
       "name": "ICML 2027",
       "fullName": "International Conference on Machine Learning",
       "location": {
@@ -2998,6 +3042,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "miccai-2027",
+      "seriesId": "miccai",
       "name": "MICCAI 2027",
       "fullName": "International Conference on Medical Image Computing and Computer-Assisted Intervention",
       "location": {
@@ -3049,6 +3094,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "wacv-2028",
+      "seriesId": "wacv",
       "name": "WACV 2028",
       "fullName": "IEEE/CVF Winter Conference on Applications of Computer Vision",
       "location": {
@@ -3101,6 +3147,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "esorics-2026",
+      "seriesId": "esorics",
       "name": "ESORICS 2026",
       "fullName": "European Symposium on Research in Computer Security",
       "location": {
@@ -3197,6 +3244,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "ccs-2026",
+      "seriesId": "ccs",
       "name": "ACM CCS 2026",
       "fullName": "ACM Conference on Computer and Communications Security",
       "location": {
@@ -3278,6 +3326,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "ndss-2027",
+      "seriesId": "ndss",
       "name": "NDSS 2027",
       "fullName": "Network and Distributed System Security Symposium",
       "location": {
@@ -3349,6 +3398,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "ieee-sp-2027",
+      "seriesId": "ieee-sp",
       "name": "IEEE S&P 2027",
       "fullName": "IEEE Symposium on Security and Privacy",
       "location": {
@@ -3490,6 +3540,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "usenixsec-2027",
+      "seriesId": "usenixsec",
       "name": "USENIX Security 2027",
       "fullName": "USENIX Security Symposium",
       "location": {
@@ -3629,6 +3680,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "cav-2027",
+      "seriesId": "cav",
       "name": "CAV 2027",
       "fullName": "International Conference on Computer Aided Verification",
       "location": {
@@ -3691,6 +3743,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "raid-2026",
+      "seriesId": "raid",
       "name": "RAID 2026",
       "fullName": "International Symposium on Research in Attacks, Intrusions and Defenses",
       "location": {
@@ -3765,6 +3818,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "icis-2026",
+      "seriesId": "icis",
       "name": "ICIS 2026",
       "fullName": "International Conference on Information Systems",
       "location": {
@@ -3827,6 +3881,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "icdm-2026",
+      "seriesId": "icdm",
       "name": "ICDM 2026",
       "fullName": "IEEE International Conference on Data Mining",
       "location": {
@@ -3899,6 +3954,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "hicss-2027",
+      "seriesId": "hicss",
       "name": "HICSS-60",
       "fullName": "Hawaii International Conference on System Sciences",
       "location": {
@@ -3989,6 +4045,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "icse-2027",
+      "seriesId": "icse",
       "name": "ICSE 2027",
       "fullName": "International Conference on Software Engineering",
       "location": {
@@ -4078,6 +4135,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "eaai-2027",
+      "seriesId": "eaai",
       "name": "EAAI-27",
       "fullName": "Symposium on Educational Advances in Artificial Intelligence",
       "location": {
@@ -4160,6 +4218,7 @@
       "coLocatedWorkshops": [],
       "integrityFlag": null,
       "id": "aistats-2027",
+      "seriesId": "aistats",
       "name": "AISTATS 2027",
       "fullName": "International Conference on Artificial Intelligence and Statistics",
       "location": {
@@ -4222,6 +4281,7 @@
     },
     {
       "id": "cvpr-2027",
+      "seriesId": "cvpr",
       "name": "CVPR 2027",
       "fullName": "IEEE/CVF Conference on Computer Vision and Pattern Recognition",
       "kind": "conference",
