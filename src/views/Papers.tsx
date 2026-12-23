@@ -22,7 +22,7 @@ interface Props extends ViewProps {
  * venues is one row with three deadlines on the timeline, rather than three rows to
  * cross-reference by eye.
  */
-export default function Papers({ papers, saved, byId, data, setPapers, openDetail, browse }: Props) {
+export default function Papers({ papers, watched, byId, data, setPapers, openDetail, browse }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [spanDays, setSpanDays] = useState<number>(() => read(KEYS.timeline, asSpan));
   const setSpan = (d: number) => { setSpanDays(d); write(KEYS.timeline, d); };
@@ -33,7 +33,7 @@ export default function Papers({ papers, saved, byId, data, setPapers, openDetai
     return (
       <EmptyState kicker="No papers tracked" title="Nothing in flight.">
         <p>
-          Save a venue, then hit <strong>Progress</strong> on it to track a paper you are sending there.
+          Follow a venue, then hit <strong>Progress</strong> on it to track a paper you are sending there.
           Papers aimed at more than one venue line up here on a single timeline, so a rebuttal window
           landing on top of another deadline is visible before it happens.
         </p>
@@ -156,10 +156,10 @@ export default function Papers({ papers, saved, byId, data, setPapers, openDetai
                   />
                 ))}
                 {/* Aiming the same paper at another venue is the common next move, and it
-                    only makes sense for venues already saved — hence the select. */}
+                    only makes sense for venues already followed — hence the select. */}
                 <AddTarget
                   exclude={g.entries.map((e) => e.venueId)}
-                  options={saved.flatMap((id) => { const v = byId.get(id); return v ? [{ id: v.id, name: v.name }] : []; })}
+                  options={watched.rows.map(({ venue }) => ({ id: venue.id, name: venue.name }))}
                   onAdd={(venueId) =>
                     setPapers((prev) => addPaper(prev, venueId, data.taxonomy, { paperId: g.key, title: g.title }))
                   }

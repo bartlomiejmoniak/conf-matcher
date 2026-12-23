@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { TrackedPaper } from '../lib/types';
 import { fmtRange } from '../lib/dates';
 import { icsHref } from '../lib/ics';
-import { ConfidenceNote, CountdownRail, DeadlineLine, EmptyState, place } from '../components/Bits';
+import { ClosedCycleHint, ConfidenceNote, CountdownRail, DeadlineLine, EmptyState, place } from '../components/Bits';
 import type { ViewProps } from './shared';
 import { CalendarPlus, Calculator, Globe, ICON, ListChecks, Plus, X } from '../components/Icons';
 import { CostEstimator } from '../components/CostEstimator';
@@ -14,18 +14,18 @@ interface Props extends ViewProps {
   browse: () => void;
 }
 
-export default function Watchlist({ saved, byId, data, papers, costs, setCost, setPapers, toggleSaved, openDetail, browse }: Props) {
+export default function Watchlist({ watched, data, papers, costs, setCost, setPapers, toggleFollow, openDetail, openSeries, browse }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [costOpen, setCostOpen] = useState<string | null>(null);
-  const venues = saved.map((id) => byId.get(id)).filter((v): v is NonNullable<typeof v> => Boolean(v));
-  const orphaned = saved.filter((id) => !byId.has(id));
+  const { rows, missing } = watched;
 
-  if (venues.length === 0 && orphaned.length === 0) {
+  if (rows.length === 0 && missing.length === 0) {
     return (
-      <EmptyState kicker="Watchlist empty" title="Nothing saved yet.">
+      <EmptyState kicker="Watchlist empty" title="Nothing followed yet.">
         <p>
-          Hit <strong>Save</strong> on any result to keep its countdown here, and track how each paper you send
-          it is going. Both live in this browser only — there is no account and nothing leaves the machine.
+          Hit <strong>Follow</strong> on any result to keep its countdown here, or follow a whole series to catch every
+          year. You can also track how each paper you send
+          it is going. All of it lives in this browser only — there is no account and nothing leaves the machine.
         </p>
         <p><button type="button" className="btn btn-secondary" onClick={browse}>Back to browse</button></p>
       </EmptyState>
@@ -41,10 +41,11 @@ export default function Watchlist({ saved, byId, data, papers, costs, setCost, s
     <div className="cg-in">
       <section className="cg-rule" style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', padding: '20px 0 12px' }}>
         <h1 style={{ fontSize: 28, letterSpacing: '-0.02em', margin: 0 }}>Watchlist</h1>
-        <span className="cg-muted" style={{ fontSize: 12 }}>{venues.length} saved · stored in this browser only</span>
+        <span className="cg-muted" style={{ fontSize: 12 }}>{rows.length} followed · stored in this browser only</span>
       </section>
 
-      {venues.map((v) => {
+      {rows.map(({ venue: v, via }) => {
+        const everyYear = via.some((f) => f.kind === 'series');
         const tracked = papers[v.id] ?? [];
         const ics = icsHref(v);
         const summary = tracked.length
@@ -58,8 +59,14 @@ export default function Watchlist({ saved, byId, data, papers, costs, setCost, s
             <div className="cg-stack" style={{ minWidth: 0 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <button type="button" className="cg-namebtn" onClick={() => openDetail(v.id)}>{v.name}</button>
+                {everyYear && (
+                  <button type="button" className="cg-pill" style={{ fontWeight: 400 }} onClick={() => openSeries(v.seriesId)}>
+                    Every year
+                  </button>
+                )}
                 {summary && <span className="cg-pill" style={{ fontWeight: 400 }}>{summary}</span>}
               </div>
+              <div className="cg-muted" style={{ fontSize: 12 }}>{v.fullName}</div>
               <div style={{ fontSize: 13 }}>
                 <DeadlineLine v={v} />
                 <ConfidenceNote venue={v} />
@@ -67,6 +74,7 @@ export default function Watchlist({ saved, byId, data, papers, costs, setCost, s
               <div className="cg-muted" style={{ fontSize: 12 }}>
                 {place(v.location)} · {fmtRange(v.event.start, v.event.end)}
               </div>
+              {!everyYear && <ClosedCycleHint v={v} openSeries={openSeries} />}
             </div>
 
             <div className="cg-actions">
@@ -90,7 +98,7 @@ export default function Watchlist({ saved, byId, data, papers, costs, setCost, s
                   Website
                 </a>
               )}
-              <button type="button" className="btn btn-ghost" onClick={() => toggleSaved(v.id)}>
+              <button type="button" className="btn btn-ghost" onClick={() => via.forEach(toggleFollow)}>
                 <X size={ICON} />
                 Remove
               </button>
@@ -131,10 +139,10 @@ export default function Watchlist({ saved, byId, data, papers, costs, setCost, s
         );
       })}
 
-      {orphaned.length > 0 && (
+      {missing.length > 0 && (
         <section style={{ padding: '20px 0', fontSize: 12 }} className="cg-muted">
-          {orphaned.length} saved {orphaned.length === 1 ? 'id is' : 'ids are'} not in the current index
-          ({orphaned.join(', ')}). Saved work is keyed on the venue id, so these will reappear if the records
+          {missing.length} followed {missing.length === 1 ? 'id is' : 'ids are'} not in the current index
+          ({missing.map((f) => f.targetId).join(', ')}). Follows are kept by id, so these will reappear if the records
           come back — nothing has been deleted.
         </section>
       )}

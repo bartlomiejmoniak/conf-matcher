@@ -31,7 +31,9 @@ export function write(key: string, value: unknown): void {
 
 export const KEYS = {
   theme: 'cg.theme',
+  /** Read once to seed `follows`, then left alone as a backup. */
   saved: 'cg.saved',
+  follows: 'cg.follows',
   paper: 'cg.paper',
   papers: 'cg.papers',
   timeline: 'cg.timeline',

@@ -5,9 +5,11 @@ import { toView } from './lib/matching';
 import { editionLabel } from './lib/series';
 import { asCosts, asProfile, asSaved, asTheme, KEYS, read, write } from './lib/storage';
 import { asPapers } from './lib/papers';
+import { asFollows, toggleFollow, watchRows, type Follow } from './lib/follows';
 import { DEFAULT_FILTERS, parseHash, toHash, type UrlState } from './lib/urlState';
 import Browse from './views/Browse';
 import Detail from './views/Detail';
+import Series from './views/Series';
 import Compare from './views/Compare';
 import Watchlist from './views/Watchlist';
 import Papers from './views/Papers';
@@ -23,7 +25,7 @@ export default function App() {
 
   // ── persisted preferences ────────────────────────────────────────────────
   const [theme, setTheme] = useState<'light' | 'dark'>(() => read(KEYS.theme, asTheme));
-  const [saved, setSaved] = useState<string[]>(() => read(KEYS.saved, asSaved));
+  const [follows, setFollows] = useState<Follow[]>(() => read(KEYS.follows, (raw) => asFollows(raw, read(KEYS.saved, asSaved))));
   const [paper, setPaper] = useState<PaperProfile>(() => read(KEYS.paper, asProfile));
   const [papers, setPapers] = useState<Record<string, TrackedPaper[]>>(() => read(KEYS.papers, asPapers));
   const [costs, setCosts] = useState<Record<string, CostInputs>>(() => read(KEYS.cost, asCosts));
@@ -57,7 +59,7 @@ export default function App() {
   }, []);
 
   useEffect(() => { write(KEYS.theme, theme); document.documentElement.dataset.theme = theme; }, [theme]);
-  useEffect(() => { write(KEYS.saved, saved); }, [saved]);
+  useEffect(() => { write(KEYS.follows, follows); }, [follows]);
   useEffect(() => { write(KEYS.paper, paper); }, [paper]);
   useEffect(() => { write(KEYS.papers, papers); }, [papers]);
   useEffect(() => { write(KEYS.cost, costs); }, [costs]);
@@ -92,9 +94,8 @@ export default function App() {
   const byId = useMemo(() => new Map(views.map((v) => [v.id, v])), [views]);
 
   // ── actions shared across views ──────────────────────────────────────────
-  const toggleSaved = useCallback((id: string) => {
-    setSaved((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  }, []);
+  const watched = useMemo(() => watchRows(follows, views), [follows, views]);
+  const onToggleFollow = useCallback((f: Follow) => setFollows((prev) => toggleFollow(prev, f)), []);
 
   /** Compare holds two to four venues; selecting a fifth drops the oldest. */
   const toggleCompare = useCallback((id: string) => {
@@ -109,6 +110,11 @@ export default function App() {
 
   const openDetail = useCallback((id: string) => {
     patchUrl({ view: 'detail', detailId: id });
+    window.scrollTo({ top: 0 });
+  }, [patchUrl]);
+
+  const openSeries = useCallback((id: string) => {
+    patchUrl({ view: 'series', seriesId: id });
     window.scrollTo({ top: 0 });
   }, [patchUrl]);
 
@@ -136,12 +142,12 @@ export default function App() {
             [
               ['browse', 'Browse', null],
               ['compare', 'Compare', url.compare.length],
-              ['watchlist', 'Watchlist', saved.length],
+              ['watchlist', 'Watchlist', watched.rows.length],
               ['papers', 'Papers', paperCount],
             ] as const
           ).map(([view, label, count]) => {
-            // Detail has no tab of its own; it belongs to Browse, which is where Back goes.
-            const active = url.view === view || (view === 'browse' && url.view === 'detail');
+            // Detail and Series have no tab of their own; they belong to Browse, which is where Back goes.
+            const active = url.view === view || (view === 'browse' && (url.view === 'detail' || url.view === 'series'));
             return (
               <button
                 key={view}
@@ -223,13 +229,15 @@ export default function App() {
     data,
     views,
     byId,
-    saved,
+    follows,
+    watched,
     papers,
     paper,
     compare: url.compare,
-    toggleSaved,
+    toggleFollow: onToggleFollow,
     toggleCompare,
     openDetail,
+    openSeries,
     trackedCount,
     costs,
     setCost,
@@ -254,6 +262,7 @@ export default function App() {
         {url.view === 'detail' && (
           <Detail {...shared} id={url.detailId} back={() => patchUrl({ view: 'browse', detailId: null })} />
         )}
+        {url.view === 'series' && <Series {...shared} id={url.seriesId} browse={nav('browse')} />}
         {url.view === 'compare' && <Compare {...shared} browse={nav('browse')} />}
         {url.view === 'watchlist' && <Watchlist {...shared} setPapers={setPapers} browse={nav('browse')} />}
         {url.view === 'papers' && <Papers {...shared} setPapers={setPapers} browse={nav('browse')} />}

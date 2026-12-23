@@ -182,6 +182,18 @@ export function place(loc: { city: string; country: string }): string {
   return loc.country && loc.country !== '—' ? `${loc.city}, ${loc.country}` : loc.city;
 }
 
+/** By the time a cycle has closed, the next edition is the one worth following. */
+export function ClosedCycleHint({ v, openSeries }: { v: VenueView; openSeries: (id: string) => void }) {
+  if (!v.cycleClosed) return null;
+  return (
+    <div className="cg-muted" style={{ fontSize: 12 }}>
+      This cycle is closed.{' '}
+      <button type="button" className="cg-link" onClick={() => openSeries(v.seriesId)}>Follow the series</button>{' '}
+      to catch the next one.
+    </div>
+  );
+}
+
 export function EmptyState({ title, kicker, children }: { title: string; kicker: string; children: ReactNode }) {
   return (
     <div style={{ padding: '48px 0', maxWidth: '60ch' }}>

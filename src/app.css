@@ -125,6 +125,21 @@ a:hover { border-bottom-color: var(--color-accent); }
 
 .cg-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 16px; border-bottom: 1px solid var(--color-divider); }
 
+/* A pill that can be pressed, and a link that is a button: neither may bring the browser's own look. */
+button.cg-pill { background: transparent; color: inherit; cursor: pointer; }
+button.cg-pill:hover { border-color: var(--color-accent); }
+
+.cg-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--color-accent-700);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .cg-namebtn {
   font-family: var(--font-heading);
   font-weight: 800;

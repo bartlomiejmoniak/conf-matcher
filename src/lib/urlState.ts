@@ -25,11 +25,12 @@ export interface UrlState {
   sort: SortKey;
   view: View;
   detailId: string | null;
+  seriesId: string | null;
   compare: string[];
 }
 
 const SORTS: SortKey[] = ['fit', 'deadline', 'ranking', 'acceptance'];
-const VIEWS: View[] = ['browse', 'detail', 'compare', 'watchlist', 'papers'];
+const VIEWS: View[] = ['browse', 'detail', 'series', 'compare', 'watchlist', 'papers'];
 
 const list = (s: string | null): string[] => (s ? s.split('|').filter(Boolean) : []);
 
@@ -69,6 +70,7 @@ export function parseHash(hash: string): UrlState {
     sort,
     view,
     detailId: p.get('id'),
+    seriesId: p.get('sid'),
     compare: list(p.get('cmp')),
   };
 }
@@ -95,6 +97,7 @@ export function toHash(s: UrlState): string {
   if (s.sort !== 'fit') set('sort', s.sort);
   if (s.view !== 'browse') set('view', s.view);
   if (s.view === 'detail') set('id', s.detailId);
+  if (s.view === 'series') set('sid', s.seriesId);
   if (s.compare.length) set('cmp', s.compare.join('|'));
   const q = p.toString();
   return q ? `#${q}` : '';
