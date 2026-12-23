@@ -36,17 +36,17 @@
 **Files:**
 - Create: `data/series.json`, `data/series.schema.json`, `scripts/checks/series.mjs`
 - Modify: `data/venues.json`, `data/venue.schema.json`, `scripts/validate.mjs`, `scripts/build-venues.mjs`, `DATA_GUIDE.md`, `docs/SCHEMA_CHANGES.md`
-- Test: `src/lib/__tests__/seriesData.test.ts`
+- Test: `scripts/checks/series.test.mjs`
 
 **Interfaces:**
 - Produces: `data/series.json` as `{ "series": [{ "id", "name", "fullName", "distinguisher"? }] }`; required `seriesId` on every venue; `checkSeries(series: object[], venues: object[]): string[]`, returning error messages.
 
 - [ ] **Step 1: Write the failing tests** for `checkSeries`, using small fixtures:
 
-```ts
+```js
 const icis = { id: 'icis', name: 'ICIS', fullName: 'International Conference on Information Systems' };
 const other = { id: 'icis-computing', name: 'icis', fullName: 'Computer and Information Science' };
-const edition = (id: string, seriesId: string) => ({ id, seriesId });
+const edition = (id, seriesId) => ({ id, seriesId });
 
 it('accepts one series with one edition a year', () =>
   expect(checkSeries([icis], [edition('icis-2026', 'icis'), edition('icis-2027', 'icis')])).toEqual([]));
@@ -63,7 +63,7 @@ it('rejects a duplicate series id, an unknown seriesId and two editions in one y
 });
 ```
 
-- [ ] **Step 2: Run** `npx vitest run src/lib/__tests__/seriesData.test.ts`. Expected: FAIL, module not found.
+- [ ] **Step 2: Run** `npx vitest run scripts/checks/series.test.mjs`. Expected: FAIL, module not found.
 - [ ] **Step 3: Implement `checkSeries`.** The edition year is the trailing year of the venue id. Duplicate ids are reported once and skipped by the name check. Call it from `validate.mjs`, and validate `series.json` against its schema (all fields strings, `distinguisher` optional, id matching `ID_FORMAT`).
 - [ ] **Step 4: Generate the data once** with a throwaway script. `seriesId` is the venue id without its year. `name` is the venue name without its edition suffix, and `fullName` is the venue's without an ordinal ("28th "). Then review all rows by hand. These need care: `ijcai` is "IJCAI" (the 2026 edition is joint with ECAI), `aaai` and `eaai` drop "-26/-27", `hicss` drops "-60", `icpr` drops "(Virtual)", `www` is "TheWebConf".
 - [ ] **Step 5: Add `seriesId`** as required in `venue.schema.json`, and make `build-venues.mjs` emit it. Document both files and the clash rule in `DATA_GUIDE.md` and `SCHEMA_CHANGES.md`.
