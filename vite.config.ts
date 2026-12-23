@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readdirSync, mkdirSync, copyFileSync, statSync, readFileSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { join, extname, resolve, sep } from 'node:path';
 
 /**
  * `data/` stays where CLAUDE.md says it lives — at the repo root, hand-edited, the source
@@ -26,7 +26,10 @@ function serveRootDirs(dirs: string[]): Plugin {
         const dir = dirs.find((d) => url.startsWith(`/${d}/`));
         if (!dir) return next();
         try {
-          const body = readFileSync('.' + decodeURIComponent(url));
+          // Checked after decoding, or `/data/%2e%2e/` would read outside the folder.
+          const file = resolve('.' + decodeURIComponent(url));
+          if (!file.startsWith(resolve(dir) + sep)) return next();
+          const body = readFileSync(file);
           res.setHeader('Content-Type', extname(url) === '.json' ? 'application/json' : 'text/plain');
           res.end(body);
         } catch {

@@ -40,6 +40,11 @@ export function checkIntegrity(venues: Venue[], taxonomy: Taxonomy): DataIssue[]
       issues.push({ level: 'error', venueId: v.id, text: `${v.name}: no source — this record should not have shipped.` });
     }
 
+    const urls = [v.links?.cfp, v.links?.website, ...(v.source?.urls ?? []), ...(v.integrityFlag?.sources ?? [])];
+    for (const u of urls) {
+      if (u && !/^https?:\/\//.test(u)) issues.push({ level: 'error', venueId: v.id, text: `${v.name}: "${u}" is not a web address.` });
+    }
+
     const chain = v.deadlines.map(effectiveDate);
     for (const [i, d] of chain.entries()) {
       if (!ISO.test(d)) issues.push({ level: 'error', venueId: v.id, text: `${v.name}: deadline "${v.deadlines[i]?.stage}" is not a date.` });

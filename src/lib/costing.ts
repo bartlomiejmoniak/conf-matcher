@@ -82,7 +82,7 @@ export function tierOnDate(tiers: RegistrationTier[], iso: string): number | nul
   const live = tiers
     .map((t, i) => ({ t, i }))
     .filter(({ t }) => !t.cutoff || t.cutoff >= iso)
-    .sort((a, b) => a.t.amount - b.t.amount);
+    .sort((a, b) => (a.t.cutoff ?? '9999').localeCompare(b.t.cutoff ?? '9999'));
   return live[0]?.i ?? null;
 }
 

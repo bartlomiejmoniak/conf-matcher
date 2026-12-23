@@ -7,7 +7,7 @@ import type { ViewProps } from './shared';
 import { CalendarPlus, Calculator, Globe, ICON, ListChecks, Plus, X } from '../components/Icons';
 import { CostEstimator } from '../components/CostEstimator';
 import { PaperEditor } from '../components/PaperEditor';
-import { addPaper, removePaper, updatePaper } from '../lib/papers';
+import { addPaper, linkByTitle, removePaper, updatePaper } from '../lib/papers';
 
 interface Props extends ViewProps {
   setPapers: (p: Record<string, TrackedPaper[]> | ((prev: Record<string, TrackedPaper[]>) => Record<string, TrackedPaper[]>)) => void;
@@ -32,15 +32,10 @@ export default function Watchlist({ saved, byId, data, papers, costs, setCost, s
     );
   }
 
-  const update = (venueId: string, index: number, patch: Partial<TrackedPaper>) =>
-    setPapers((prev) => updatePaper(prev, venueId, index, patch));
-
   const add = (venueId: string) => {
     setPapers((prev) => addPaper(prev, venueId, data.taxonomy));
     setOpen(venueId);
   };
-
-  const remove = (venueId: string, index: number) => setPapers((prev) => removePaper(prev, venueId, index));
 
   return (
     <div className="cg-in">
@@ -115,13 +110,14 @@ export default function Watchlist({ saved, byId, data, papers, costs, setCost, s
                   </div>
                 )}
 
-                {tracked.map((p, i) => (
+                {tracked.map((p) => (
                   <PaperEditor
-                    key={i}
+                    key={p.id}
                     paper={p}
                     taxonomy={data.taxonomy}
-                    onChange={(patch) => update(v.id, i, patch)}
-                    onRemove={() => remove(v.id, i)}
+                    onChange={(patch) => setPapers((prev) => updatePaper(prev, p.id, patch))}
+                    onTitleDone={() => setPapers((prev) => linkByTitle(prev, p.id))}
+                    onRemove={() => setPapers((prev) => removePaper(prev, p.id))}
                   />
                 ))}
 

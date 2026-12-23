@@ -22,6 +22,8 @@ Add objects to the `venues` array. `data/venue.schema.json` carries the authorit
 
 **Deadlines are the product.** Everything else is context. Enter the *whole* chain, in order, even stages a submitter doesn't act on — the compare timeline draws every one of them. The countdown is derived: the app takes the first deadline still in the future, so a chain that has entirely passed automatically reads as "cycle closed" with no extra flag.
 
+**A deadline's timezone decides when it closes.** Use a label from `taxonomy.json#/timezones` (`AoE` unless the CFP says otherwise). A new timezone is one line there, as hours from UTC. If the CFP gives none, use `see CFP`: the deadline then stays open as long as an AoE one, and the interface claims no exact hour.
+
 **Never overwrite an extended deadline.** Put the original in `date` and the new one in `extendedTo`, with a one-clause `extensionNote`. The UI strikes the original through and shows the extension. Extension history is a signal researchers read — a venue that extends every year is telling you something.
 
 **Topics: three to six, broad only.** Values must come from `taxonomy.json#/topics`. Tagging a venue with everything it would technically accept destroys the strong/partial/weak match signal that the whole ranking depends on. If a venue genuinely accepts most of ML, set `broadScope: true` instead and tag its real centre of gravity.

@@ -1,8 +1,9 @@
-/** All date maths is on plain YYYY-MM-DD strings in UTC — no timezone drift, no Date parsing surprises. */
+/**
+ * Date maths is on plain YYYY-MM-DD strings in UTC — no timezone drift, no Date parsing surprises.
+ * The one question that needs a real instant, whether a deadline has passed, is `closesAt` in matching.ts.
+ */
 
 export const ISO = /^\d{4}-\d{2}-\d{2}$/;
-
-export const todayISO = (): string => new Date().toISOString().slice(0, 10);
 
 /** Midnight UTC for a YYYY-MM-DD string. */
 export const utc = (iso: string): number => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
@@ -29,13 +30,18 @@ export function fmtRange(start: string | null, end: string | null): string {
   return `${fmtDate(start)} – ${fmtDate(end)}`;
 }
 
-/** "in 86 days" / "tomorrow" / "today" / "closed 12 days ago" */
-export function relative(days: number): string {
-  if (days === 0) return 'today';
+/**
+ * "in 86 days" / "tomorrow", and on the last day "5 hours left". `hours` is null when the
+ * venue states no usable timezone, so the last day then sends the reader to the CFP for the hour.
+ */
+export function relative(days: number, hours: number | null): string {
+  if (days === 0) {
+    if (hours === null) return 'today, exact hour in the CFP';
+    if (hours < 1) return 'less than an hour left';
+    return `${hours} ${hours === 1 ? 'hour' : 'hours'} left`;
+  }
   if (days === 1) return 'tomorrow';
-  if (days > 1) return `in ${days} days`;
-  if (days === -1) return 'closed yesterday';
-  return `closed ${Math.abs(days)} days ago`;
+  return `in ${days} days`;
 }
 
 /** "Feb 2027" */

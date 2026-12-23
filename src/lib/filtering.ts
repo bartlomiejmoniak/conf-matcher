@@ -16,7 +16,7 @@ export interface FilterOutcome {
  * A venue with `latestPct: null` is never excluded by the acceptance range, because the
  * range is a claim about a published figure and a venue that publishes none has not failed
  * the test. Narrowing the range used to drop them silently; `accIncludeUnknown` now makes
- * that a choice, and 33 of 42 records depend on it.
+ * that a choice, and 51 of 60 records depend on it.
  *
  * A venue with no live deadline is shown and sorted last rather than removed. Most of the
  * index is in that state at any given moment — a closed cycle is still the answer to "when

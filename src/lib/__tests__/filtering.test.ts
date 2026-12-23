@@ -22,6 +22,7 @@ function view(over: Partial<VenueView> & { id: string }): VenueView {
     source: { verifiedOn: '2026-08-21', urls: ['https://example.org'] },
     nextDeadline: null,
     daysLeft: null,
+    hoursLeft: null,
     cycleClosed: false,
     hostName: null,
     tierLabels: [],

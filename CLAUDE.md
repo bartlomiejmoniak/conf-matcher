@@ -16,9 +16,9 @@ A search interface for scientific conferences: plain-language search, category f
 src/lib/             the domain layer — matching, parser, filtering, loading, URL state
 src/views/           Browse · Detail · Compare · Watchlist
 src/components/      shared primitives (Bits.tsx) and the result row
-data/venues.json     venue records — 42 shipping
+data/venues.json     venue records — 60 shipping
 data/venues.pending.json  quarantined records, each with a `_quarantine` reason. NOT loaded
-data/taxonomy.json   controlled vocabularies (topics, formats, ranking sources, paper stages)
+data/taxonomy.json   controlled vocabularies (topics, formats, ranking sources, deadline timezones, paper stages)
 data/query-lexicon.json  trigger words for the plain-language search bar
 data/venue.schema.json   JSON Schema for venues.json
 data/venues.example.json two filled records; reference only, not loaded

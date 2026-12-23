@@ -140,10 +140,12 @@ export function CountdownRail({ v }: { v: VenueView }) {
       </div>
     );
   }
+  // On the last day the number of hours is the useful one.
+  const inHours = v.daysLeft === 0 && v.hoursLeft !== null;
   return (
     <div className={v.daysLeft <= 45 ? 'cg-rail cg-rail-urgent' : 'cg-rail'}>
-      <div className="cg-rail-num">{v.daysLeft}</div>
-      <div style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', marginTop: 4 }}>Days left</div>
+      <div className="cg-rail-num">{inHours ? v.hoursLeft : v.daysLeft}</div>
+      <div style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', marginTop: 4 }}>{inHours ? 'Hours left' : 'Days left'}</div>
     </div>
   );
 }
@@ -170,7 +172,7 @@ export function DeadlineLine({ v }: { v: VenueView }) {
         fmtDate(d.date)
       )}
       {` (${d.timezone ?? 'AoE'})`}
-      <span className="cg-muted"> · {relative(v.daysLeft ?? 0)}</span>
+      <span className="cg-muted"> · {relative(v.daysLeft ?? 0, v.hoursLeft)}</span>
     </>
   );
 }

@@ -93,3 +93,26 @@ describe('deadline phrasing', () => {
     expect(before >= new Date().toISOString().slice(0, 10)).toBe(true);
   });
 });
+
+describe('triggers match words, not letters inside them', () => {
+  it.each([
+    ['early world deadlines', 'reinforcement learning'],
+    ['supervision in context', 'computer vision'],
+    ['a photograph contest', 'graph learning'],
+  ])('%j does not set %j', (query, topic) => {
+    expect(parseQuery(query, lexicon).patch.topics ?? []).not.toContain(topic);
+  });
+
+  it('still reads stems, plurals and hyphenated words', () => {
+    expect(parseQuery('robots and GNNs', lexicon).patch.topics).toEqual(expect.arrayContaining(['robotics', 'graph learning']));
+    expect(parseQuery('text-to-image', lexicon).patch.topics).toContain('computer vision');
+  });
+
+  it('does not read "ccf a" out of "ccf acceptance"', () => {
+    expect(parseQuery('ccf acceptance', lexicon).patch.tiers).toBeUndefined();
+  });
+
+  it('reports a word that merely contains a consumed trigger', () => {
+    expect(parseQuery('rl world', lexicon).unread).toContain('world');
+  });
+});

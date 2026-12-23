@@ -1,8 +1,22 @@
 import type { Deadline, MatchBand, PaperProfile, SortKey, Taxonomy, Venue, VenueView } from './types';
-import { daysBetween, todayISO, utc } from './dates';
+import { utc } from './dates';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 /** An extension replaces the original for scheduling purposes; the original is still shown, struck through. */
 export const effectiveDate = (d: Deadline): string => d.extendedTo ?? d.date;
+
+/**
+ * The instant a deadline closes: the end of its day in its own timezone. A timezone that is
+ * absent or unstated ("see CFP") is read as the default, AoE, the last place on Earth where the
+ * day ends — so a deadline is never shown closed while it might still be open.
+ */
+export function closesAt(d: Deadline, taxonomy: Taxonomy): number {
+  const { offsets, default: fallback } = taxonomy.timezones;
+  const offset = offsets[d.timezone ?? fallback] ?? offsets[fallback]!;
+  return utc(effectiveDate(d)) + DAY - offset * HOUR;
+}
 
 /**
  * Expand a paper's topics through taxonomy narrowTopics, so a paper tagged `fairness`
@@ -64,13 +78,16 @@ export function toView(
   taxonomy: Taxonomy,
   paper: PaperProfile,
   hostName: string | null,
-  today = todayISO()
+  now = Date.now()
 ): VenueView {
-  const chain = [...venue.deadlines].sort((a, b) => utc(effectiveDate(a)) - utc(effectiveDate(b)));
-  const upcoming = chain.find((d) => utc(effectiveDate(d)) >= utc(today)) ?? null;
+  const chain = [...venue.deadlines].sort((a, b) => closesAt(a, taxonomy) - closesAt(b, taxonomy));
+  const upcoming = chain.find((d) => closesAt(d, taxonomy) > now) ?? null;
 
   const nextDeadline = upcoming ? { ...upcoming, effectiveDate: effectiveDate(upcoming) } : null;
-  const daysLeft = nextDeadline ? daysBetween(today, nextDeadline.effectiveDate) : null;
+  const msLeft = upcoming ? closesAt(upcoming, taxonomy) - now : null;
+  const daysLeft = msLeft === null ? null : Math.ceil(msLeft / DAY) - 1;
+  const hourKnown = upcoming !== null && !taxonomy.timezones.unstated.includes(upcoming.timezone ?? '');
+  const hoursLeft = msLeft === null || !hourKnown ? null : Math.floor(msLeft / HOUR);
 
   const { band, overlap } = matchBand(venue, expandTopics(paper.topics, taxonomy));
   const tierLabels = venueTiers(venue, taxonomy);
@@ -79,6 +96,7 @@ export function toView(
     ...venue,
     nextDeadline,
     daysLeft,
+    hoursLeft,
     cycleClosed: chain.length > 0 && nextDeadline === null,
     hostName,
     tierLabels,

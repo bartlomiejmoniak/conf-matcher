@@ -1,7 +1,7 @@
 import type { Filters, Lexicon, LocationFormat, Blinding, Kind } from './types';
 
 /**
- * The plain-language bar. Substring rules over data/query-lexicon.json, with a visible
+ * The plain-language bar. Word-stem rules over data/query-lexicon.json, with a visible
  * trace of everything it recognised and an honest note about what it ignored.
  *
  * When a model replaces this, keep two things: the trace (the parse is never silent) and
@@ -22,7 +22,19 @@ export interface ParseResult {
   unread: string[];
 }
 
-const hit = (q: string, triggers: string[]): string | null => triggers.find((t) => q.includes(t)) ?? null;
+/**
+ * Triggers are word stems, so they match from the start of a word: "robot" reads "robotics" but
+ * "vision" does not read "supervision". One ending in a fragment of three letters or fewer must
+ * also end the word (plural allowed), or "cv" and "ccf a" would match inside unrelated text.
+ */
+const matches = (q: string, trigger: string): boolean => {
+  const literal = trigger.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const start = /^[a-z0-9]/.test(trigger) ? '(?<![a-z0-9])' : '';
+  const end = trigger.split(/[\s-]/).pop()!.length <= 3 ? 's?(?![a-z0-9])' : '';
+  return new RegExp(start + literal + end).test(q);
+};
+
+const hit = (q: string, triggers: string[]): string | null => triggers.find((t) => matches(q, t)) ?? null;
 
 export function parseQuery(raw: string, lexicon: Lexicon): ParseResult {
   const q = raw.toLowerCase();
@@ -137,7 +149,7 @@ export function parseQuery(raw: string, lexicon: Lexicon): ParseResult {
     .split(/[^a-z0-9*<>]+/)
     .filter(Boolean)
     .filter((w) => !STOP.has(w) && !/^\d+$/.test(w))
-    .filter((w) => !consumed.some((c) => c.includes(w) || w.includes(c)));
+    .filter((w) => !consumed.some((c) => c.includes(w) || w.startsWith(c)));
 
   return { patch, trace, unread: [...new Set(unread)] };
 }

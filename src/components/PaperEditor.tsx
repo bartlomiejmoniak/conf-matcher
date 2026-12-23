@@ -58,6 +58,7 @@ export function PaperEditor({
   paper,
   taxonomy,
   onChange,
+  onTitleDone,
   onRemove,
   /** Shown after the title, naming which venue this entry targets. */
   context,
@@ -65,6 +66,8 @@ export function PaperEditor({
   paper: TrackedPaper;
   taxonomy: Taxonomy;
   onChange: (patch: Partial<TrackedPaper>) => void;
+  /** The title field was left, so the title is now whole. */
+  onTitleDone: () => void;
   onRemove: () => void;
   context?: string;
 }) {
@@ -75,6 +78,7 @@ export function PaperEditor({
           className="input"
           value={paper.title}
           onChange={(e) => onChange({ title: e.target.value })}
+          onBlur={onTitleDone}
           placeholder="Paper title"
           aria-label="Paper title"
           style={{ flex: '1 1 260px', minHeight: 30, fontSize: 13 }}
