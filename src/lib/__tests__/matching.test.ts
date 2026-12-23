@@ -7,6 +7,7 @@ const taxonomy: Taxonomy = JSON.parse(readFileSync('data/taxonomy.json', 'utf8')
 
 const venue = (over: Partial<Venue>): Venue => ({
   id: 'x-2027',
+  seriesId: 'x',
   name: 'X 2027',
   fullName: 'Example',
   kind: 'conference',
@@ -117,6 +118,15 @@ describe('a deadline closes when its day ends in its own timezone', () => {
     const v = at('2026-09-26T11:30:00Z', { timezone: 'see CFP' });
     expect(v.daysLeft).toBe(0);
     expect(v.hoursLeft).toBeNull();
+  });
+});
+
+describe('a shared short name', () => {
+  it('carries the distinguisher everywhere the venue is named', () => {
+    const series = { id: 'icis', name: 'ICIS', fullName: 'F', distinguisher: 'information systems' };
+    const today = Date.UTC(2026, 7, 21, 12);
+    expect(toView(venue({ name: 'ICIS 2026' }), taxonomy, paper(), null, today, series).name).toBe('ICIS 2026 (information systems)');
+    expect(toView(venue({ name: 'ICIS 2026' }), taxonomy, paper(), null, today, { ...series, distinguisher: undefined }).name).toBe('ICIS 2026');
   });
 });
 

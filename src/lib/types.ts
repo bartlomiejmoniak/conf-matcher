@@ -23,8 +23,17 @@ export interface Deadline {
   timezone?: string;
 }
 
+/** A conference across its years. `name` is not unique, which is what `distinguisher` is for. */
+export interface Series {
+  id: string;
+  name: string;
+  fullName: string;
+  distinguisher?: string;
+}
+
 export interface Venue {
   id: string;
+  seriesId: string;
   name: string;
   fullName: string;
   kind: Kind;

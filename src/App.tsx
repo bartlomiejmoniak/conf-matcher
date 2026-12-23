@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DataIssue, Filters, PaperProfile, TrackedPaper, Venue, VenueView } from './lib/types';
 import { loadData } from './lib/data';
 import { toView } from './lib/matching';
+import { editionLabel } from './lib/series';
 import { asCosts, asProfile, asSaved, asTheme, KEYS, read, write } from './lib/storage';
 import { asPapers } from './lib/papers';
 import { DEFAULT_FILTERS, parseHash, toHash, type UrlState } from './lib/urlState';
@@ -81,9 +82,10 @@ export default function App() {
 
   const views: VenueView[] = useMemo(() => {
     if (!ready) return [];
-    const names = new Map(ready.venues.map((v: Venue) => [v.id, v.name]));
+    const series = new Map(ready.series.map((s) => [s.id, s]));
+    const names = new Map(ready.venues.map((v: Venue) => [v.id, editionLabel(v, series.get(v.seriesId))]));
     return ready.venues.map((v: Venue) =>
-      toView(v, ready.taxonomy, paper, v.hostVenueId ? names.get(v.hostVenueId) ?? null : null, now)
+      toView(v, ready.taxonomy, paper, v.hostVenueId ? names.get(v.hostVenueId) ?? null : null, now, series.get(v.seriesId))
     );
   }, [ready, paper, now]);
 
