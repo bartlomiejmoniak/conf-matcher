@@ -1,6 +1,7 @@
 # Accounts and sync — design
 
-Spec 1 of the [roadmap](2026-10-30-roadmap.md). Revised 2026-12-23. Status: awaiting approval.
+Spec 1 of the [roadmap](2026-10-30-roadmap.md). Revised 2026-12-23. Status: approved 2026-12-23 with
+three changes, now included: shared short names, what Follow follows, and lighter sync.
 
 Lines marked **(my call)** were not decided by the maintainer; correct any that are wrong.
 
@@ -11,12 +12,12 @@ browser. An account lets it follow them across devices, and is what the later pi
 contributions, lab sharing, calendar feeds) attach to.
 
 **Goals**
-- Sign in, and see the same followed conferences and papers on every device within seconds.
+- Sign in, and see the same followed conferences and papers on every device when the app is opened there.
 - Someone who never signs in keeps today's app, unchanged.
 - Follow a conference across years, not only one year's edition.
 - Everything is built and tested before any outside login provider is set up.
 
-**Non-goals here:** contributing deadlines, reputation and ORCID linking (spec 2), the API and
+**Later, not here:** contributing deadlines, reputation and ORCID linking (spec 2), the API and
 MCP server (spec 3), sharing (spec 4), calendar feeds and payment (spec 5), public profiles,
 Apple sign-in, magic links.
 
@@ -30,7 +31,8 @@ starts to depend on the user database being up.
 | Where accounts live | Supabase free tier, EU region. The VPS keeps the side services. |
 | Sign-in | GitHub and Google, **configured last**. No magic link or Apple in the first version. |
 | Domain | A custom domain will be used; the name is still open. |
-| Following | Both a series and a single edition. |
+| Following | From an edition's page, that edition. From a series' page, the series. |
+| Sync | As few server requests as possible, accepting that a second open device may lag. |
 | Audience | A small group first. Public launch waits for a privacy notice and tested deletion. |
 
 ## Approaches considered
@@ -46,8 +48,18 @@ starts to depend on the user database being up.
 
 ### Venues gain a series
 
-Every record in `venues.json` gets a permanent `seriesId` (`iclr` for `iclr-2027`). `npm run
-validate` requires it and rejects two records with the same series and year.
+A new file, `data/series.json`, lists each conference series: a permanent `id`, its short `name`
+("ICLR") and its `fullName`. Every record in `venues.json` names its series in `seriesId`, and
+`npm run validate` rejects an unknown series or two records with the same series and year.
+
+**Shared short names.** Different conferences do use the same acronym: ICIS is both the
+International Conference on Information Systems, already in the index, and an IEEE/ACIS
+conference on computer and information science. So the name is never the identity:
+- The `id` is unique and hidden from readers. The first series in takes the plain one (`icis`);
+  a later one gets a longer one (`icis-computing`). Nothing is ever renamed.
+- When two series share a short name, **both** must carry a `distinguisher`, and the interface shows
+  it everywhere: "ICIS 2026 (information systems)". Neither gets the bare name for being first.
+  Validation fails until both have one.
 
 ### User data
 
@@ -61,24 +73,29 @@ validate` requires it and rejects two records with the same series and year.
 
 - `follows`, `papers`, `submissions` and `paper_profile` also carry `updated_at`, set by the
   server, and `deleted_at`.
+- `submissions` also carries `created_at`, which orders a paper's history.
 - Access rules on every table: a user reaches only their own rows. `submissions` must also point
   at a paper of the same user.
 - Venue ids are plain text, because venues are not in the database. An id that leaves the index
   is kept and shown as "not in the index".
 - Theme, timeline window and cost inputs stay on the device.
 
-The browser stores the same shapes: `cg.follows`, and `cg.papers` as `{ papers, submissions }`.
-Data already in a browser converts on load: saved venues become edition follows, and papers use
-the permanent ids added on `claude/review-fixes`.
+The browser stores the same shapes: `cg.follows`, and `cg.work` as `{ papers, submissions }`.
+Data already in a browser converts on first load: saved venues become edition follows, and papers
+use the permanent ids added on `claude/review-fixes`. The old keys are left untouched as a backup.
 
 ## Following
 
-One **Follow** button. What it follows depends on the venue **(my call)**:
-- **An open deadline:** that edition, because that is what the user is about to submit to.
-- **A closed cycle or no dates yet:** the series, because the next edition is the only useful thing.
+What is followed depends on where the user is:
+- **An edition** (its row in Browse, or its page): Follow means that year only.
+- **A series page** (new, `#view=series&sid=iclr`): Follow means every year. The page lists the
+  editions in the index, newest first. The edition page links to it.
 
-Either can be switched on the watchlist row with "This year only / Every year". A followed series
-shows the edition with the next open deadline, or the most recent edition when none is open. A
+When an edition's cycle is closed, its page and watchlist row point to the series page, because
+the next edition is the useful thing to follow by then.
+
+A followed series shows the edition with the next open deadline, or the most recent edition when
+none is open. If that edition is also followed on its own, the watchlist shows one row. A
 submission always belongs to one edition.
 
 ## Sync
@@ -86,10 +103,16 @@ submission always belongs to one edition.
 The browser copy stays the one the interface reads and writes. A sync module mirrors it when
 someone is signed in and does nothing otherwise.
 
-- **Sending:** each change is queued in the browser and sent about 1.5 s after the last edit, and
-  again on reconnecting. A change leaves the queue only when the server confirms it.
-- **Receiving:** on sign-in, on load and when the tab regains focus, fetch rows changed since the
-  last fetch. A row with a queued local change keeps the local version.
+- **One request does everything.** A single database function takes the queued changes and returns
+  the rows changed since this device last asked. No open connections and no polling.
+- **When it runs:** on sign-in, on opening the app, 30 s after the last edit, when the tab is
+  hidden, and on reconnecting. Returning to a tab checks only if the last check was over 15
+  minutes ago. "Sync now" on the account page forces it.
+- **Nothing is lost by waiting:** a change stays queued in the browser until the server confirms it,
+  and a row with a queued change keeps the local version.
+- **The cost:** two devices open side by side can differ for up to 15 minutes.
+- **The load:** about 5 small requests per visit, so 10,000 daily users come to 50,000 a day, under
+  one a second on average. Venue data never touches this path; it stays static files.
 - **Two devices edit the same row:** the last change to *reach the server* wins. An old offline
   edit can therefore overwrite a newer one; for one person's own rows that is accepted.
 - **Deletions** are marked, not removed, so other devices learn of them. Marks are purged after
@@ -128,7 +151,8 @@ If Supabase is down or paused the app keeps working from the browser copy and sa
 
 ## Build order
 
-1. `seriesId`, follows, and papers separated from submissions. Useful without accounts, and ships alone.
+1. Series, follows, and papers separated from submissions. Useful without accounts, and ships
+   alone. [Plan](../plans/2026-12-23-series-follows-submissions.md).
 2. Database migrations and access rules, tested locally.
 3. Sync module.
 4. Sign-in panel, account page, export and deletion; hidden until configured.
@@ -145,6 +169,7 @@ If Supabase is down or paused the app keeps working from the browser copy and sa
 
 - **Unit, written first:** conversion of old browser data, follow resolution, merging, the queue,
   deletion marks and the 90-day case.
+- **Request count:** a visit with ten edits in a row and three tab switches makes no more than three requests.
 - **Access rules, against local Supabase:** user A cannot read, change or delete user B's rows in
   any table, or attach a submission to B's paper; a signed-out caller gets nothing.
 - **In a browser:** two sessions staying in step, offline edits, first sign-in with existing data,
