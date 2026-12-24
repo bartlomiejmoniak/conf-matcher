@@ -128,6 +128,7 @@ async function openPopup(cdp, extensionId, url) {
     assert.match(file, /^confgraph-iclr-2027-/);
     assert(json.changes.length > 0);
     assert(json.record.deadlines.some((d) => d.stage === 'Camera-ready' && d.date === '2027-03-01'));
+    assert.deepEqual(json.otherDeadlines.map((d) => d.stage), ['Workshop proposals']);
     await p.press('Copy proposal');
     assert.match(await p.evaluate(`new Promise((r) => setTimeout(() => r(document.body.innerText), 200))`), /Copied\./);
     assert.equal(await p.evaluate(`fetch('https://iclr.cc/').then(() => 'sent', () => 'blocked')`), 'blocked', 'the extension cannot send');
@@ -160,16 +161,20 @@ async function openPopup(cdp, extensionId, url) {
     // A page nobody knows: a new conference, with its session parameter removed.
     p = await visit('https://symposium.example/2028?sessionid=abc');
     assert.match(await p.text(), /Choose the conference/);
-    await p.fill('#conference', 'new');
+    await p.press('Not listed? Propose it');
+    assert.equal(await p.evaluate(`document.querySelector('#addition').value`), 'new');
     for (const [i, v] of ['EST', 'Example Symposium on Testing'].entries()) await p.evaluate(`document.querySelectorAll('.px-form input')[${i}].id = 'f${i}'`).then(() => p.fill(`#f${i}`, v));
     await p.tick('Abstract');
     await p.tick('Paper');
+    await p.fill('select[aria-label^="Which deadline"]', 'Supplementary');
+    await p.evaluate(`new Promise((r) => setTimeout(r, 50))`);
+    for (const l of ['Abstract', 'Paper', 'Supplementary']) await p.tick(l);
     await p.shot('new', 'light');
     ({ json } = await saved(p));
     assert.equal(json.series.id, 'est');
     assert.equal(json.record.id, 'est-2028');
     assert.equal(json.source.url, 'https://symposium.example/2028');
-    assert.equal(json.record.deadlines.length, 2);
+    assert.equal(json.record.deadlines.length, 3);
     await p.close();
 
     // A page no extension may read.

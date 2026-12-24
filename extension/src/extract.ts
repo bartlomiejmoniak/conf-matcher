@@ -7,11 +7,11 @@ import type { LocationFormat, Taxonomy } from '../../src/lib/types';
 import { STRUCK_CLOSE, STRUCK_OPEN, type Snapshot } from './capture';
 import { findDates, isoDate, type FoundDate } from './dates';
 
-export type Stage = 'Abstract' | 'Paper' | 'Supplementary' | 'Notification' | 'Camera-ready';
 export type Method = 'structured data' | 'date rule';
 
 export interface FoundDeadline {
-  stage: Stage;
+  /** The data's name for it where there is one: "Paper", "Rebuttal closes", "Workshop proposals". */
+  stage: string;
   /** null until the reader supplies the year the page left out. */
   date: string | null;
   monthDay: string;
@@ -51,27 +51,79 @@ export function withYear(d: FoundDeadline, year: number): FoundDeadline {
 
 // ── labels ──────────────────────────────────────────────────────────────────
 
-type Label = Stage | 'other';
-
-/** First match wins, so the order settles "abstract submission" and "paper notification". */
-const LABELS: [RegExp, Label][] = [
-  [/workshop|tutorial|\bdemos?\b|demonstration|doctoral|consortium|\bstudent|poster|visa\b|hotel|scholarship|travel|late.?breaking|challenge|competition|special session|proposal|sponsor|volunteer|award|early.?reject|desk.?reject|rebuttal|author response|discussion|\breviews?\b|\bopens?\b|opening/i, 'other'],
+/** What is due. First match wins, so the order settles "abstract submission" and "paper notification". */
+const KINDS: [RegExp, string][] = [
+  [/\bopens?\b|opening/i, 'opens'],
+  [/rebuttal|author response/i, 'Rebuttal closes'],
+  [/\breviews?\s+(?:are\s+)?(?:released|available|sent|out\b|to authors)/i, 'Reviews released'],
   [/camera.?ready|\bfinal\s+(?:versions?|papers?|manuscripts?|submissions?)/i, 'Camera-ready'],
   [/notif|\bdecisions?\b|acceptance announce/i, 'Notification'],
+  [/proposals?\b/i, 'Proposals'],
+  [/nominations?\b/i, 'Nominations'],
+  [/intent to submit/i, 'Intent to submit'],
   [/supplement|appendi/i, 'Supplementary'],
   [/\babstracts?\b/i, 'Abstract'],
-  [/registration|\bregister\b|early.?bird/i, 'other'],
+  [/early.?bird|early registration/i, 'Early registration'],
+  [/author registration/i, 'Author registration'],
+  [/registration|\bregister\b/i, 'Registration'],
   [/\bpapers?\b|\bsubmissions?\b|\bsubmit\b|manuscript (?:submission|deadline|due)/i, 'Paper'],
+  [/\bdeadline\b|\bdue\b|closing date/i, 'Deadline'],
+];
+/** Who it is for, when that is not everyone who submits a main-track paper. */
+const TRACKS: [RegExp, string][] = [
+  [/workshops?/i, 'Workshop'],
+  [/tutorials?/i, 'Tutorial'],
+  [/\bdemos?\b|demonstrations?/i, 'Demo'],
+  [/doctoral(?: consortium| symposium)?|consortium/i, 'Doctoral consortium'],
+  [/\bstudents?\b/i, 'Student'],
+  [/\bposters?\b/i, 'Poster'],
+  [/special sessions?/i, 'Special session'],
+  [/challenges?|competitions?/i, 'Competition'],
+  [/late.?breaking/i, 'Late-breaking'],
+  [/industr(?:y|ial)(?: track)?/i, 'Industry track'],
+  [/\bawards?\b/i, 'Award'],
+  [/travel(?: grants?)?|scholarships?/i, 'Travel grant'],
+  [/\bvisa\b/i, 'Visa letter'],
+  [/hotels?|accommodation/i, 'Hotel booking'],
+  [/sponsor(?:ship)?s?/i, 'Sponsorship'],
+  [/volunteers?/i, 'Volunteer'],
+  [/(?:early|desk).?reject/i, 'Early-reject'],
 ];
 
-/** The kind of deadline a piece of text names. "Call for papers" names a page, not a date. */
-export function classify(text: string): { label: Label; at: number; end: number } | null {
-  const masked = text.replace(/call for (?:papers|submissions|abstracts)/gi, (m) => ' '.repeat(m.length));
-  for (const [re, label] of LABELS) {
-    const m = re.exec(masked);
-    if (m) return { label, at: m.index, end: m.index + m[0].length };
-  }
-  return null;
+/** A deadline the page names only as "deadline". The reader says which it is. */
+export const UNNAMED = 'Deadline';
+export const AUTHOR_STAGES = ['Abstract', 'Paper', 'Supplementary', 'Reviews released', 'Rebuttal closes', 'Notification', 'Camera-ready', 'Author registration'];
+/** The rest are real deadlines too, but not ones that decide when to submit a paper. */
+export const isForAuthors = (stage: string): boolean => AUTHOR_STAGES.includes(stage) || stage === 'Intent to submit';
+
+interface Named {
+  label: string;
+  /** Why this cannot be a deadline, although it names something. */
+  problem?: string;
+  at: number;
+  end: number;
+}
+
+/** The deadline a piece of text names. "Call for papers" names a page, not a date. */
+export function classify(text: string): Named | null {
+  const masked = text.replace(/call for (?:papers|submissions|abstracts|proposals)/gi, (m) => ' '.repeat(m.length));
+  const first = (list: [RegExp, string][]) => {
+    for (const [re, name] of list) {
+      const m = re.exec(masked);
+      if (m) return { name, words: m[0], at: m.index, end: m.index + m[0].length };
+    }
+    return null;
+  };
+  const kind = first(KINDS);
+  const track = first(TRACKS);
+  if (!kind && !track) return null;
+  const at = Math.min(kind?.at ?? Infinity, track?.at ?? Infinity);
+  const end = Math.max(kind?.end ?? 0, track?.end ?? 0);
+  if (kind?.name === 'opens') return { label: '', problem: 'Marks an opening, not a deadline', at, end };
+  if (!kind) return { label: '', problem: 'Does not say what is due', at, end };
+  if (!track) return { label: kind.name, at, end };
+  const due = kind.name === 'Paper' ? 'submission' : kind.name.toLowerCase();
+  return { label: `${track.name} ${due}`, at, end };
 }
 
 const EXTENDED = /\bextend|\bextension|postponed|new deadline/i;
@@ -102,7 +154,8 @@ function readLine(marked: string): Line {
 }
 
 interface Group {
-  label: Label;
+  label: string;
+  problem?: string;
   dates: Line['dates'];
   /** The part of the line that speaks about these dates. */
   region: string;
@@ -121,7 +174,7 @@ function groupsIn({ text, dates }: Line): Group[] | null {
     const found = classify(segment);
     if (!found) return null;
     const far = segment.length - found.end > 40 && !DUE.test(segment);
-    return far && found.label !== 'other' ? null : { ...found, split: from + splitPoint(segment, found.at), segment };
+    return far ? null : { ...found, split: from + splitPoint(segment, found.at), segment };
   });
 
   if (before[0]) {
@@ -129,9 +182,9 @@ function groupsIn({ text, dates }: Line): Group[] | null {
     for (const [i, d] of dates.entries()) {
       const b = before[i];
       const last = groups[groups.length - 1];
-      const continues = last && (!b || (b.label === last.label && EXTENDED.test(b.segment)));
+      const continues = last && (!b || ((b.label === last.label || b.label === UNNAMED) && EXTENDED.test(b.segment)));
       if (continues) last.dates.push(d);
-      else groups.push({ label: b!.label, dates: [d], region: '', from: i ? b!.split : 0 });
+      else groups.push({ label: b!.label, problem: b!.problem, dates: [d], region: '', from: i ? b!.split : 0 });
     }
     return groups.map((g, i) => ({ ...g, region: text.slice(g.from, groups[i + 1]?.from) }));
   }
@@ -145,7 +198,7 @@ function groupsIn({ text, dates }: Line): Group[] | null {
     const next = dates[i + 1]?.start ?? text.length;
     const found = classify(text.slice(d.end, next).slice(0, 80));
     if (!found) continue;
-    groups.push({ label: found.label, dates: waiting, region: text.slice(from, next) });
+    groups.push({ label: found.label, problem: found.problem, dates: waiting, region: text.slice(from, next) });
     waiting = [];
     from = next;
   }
@@ -160,8 +213,40 @@ const isBare = (l: Line): boolean => {
   for (const d of [...l.dates].reverse()) rest = rest.slice(0, d.start) + rest.slice(d.end);
   return rest.trim().length < 40;
 };
-const labelLine = (l: Line | undefined): Label | null =>
-  l && !l.dates.length && l.text.length < 80 ? (classify(l.text)?.label ?? null) : null;
+const labelLine = (l: Line | undefined): Named | null => (l && !l.dates.length && l.text.length < 80 ? classify(l.text) : null);
+
+/** Cells of a table row with where each begins. Capture writes rows as "a | b | c". */
+function cellsOf(text: string): { text: string; from: number }[] {
+  let from = 0;
+  return text.split('|').map((t) => {
+    const cell = { text: t.trim(), from };
+    from += t.length + 1;
+    return cell;
+  });
+}
+
+/** Dates under column headings such as "Abstract | Paper". null when the row carries the label itself. */
+function groupsByColumn(line: Line, header: Line | undefined): { groups: Group[]; headings: string[] } | null {
+  if (!header || !line.dates.length) return null;
+  const [cells, heads] = [cellsOf(line.text), cellsOf(header.text)];
+  if (cells.length < 2 || cells.length > heads.length) return null;
+  const groups: Group[] = [];
+  const headings: string[] = [];
+  let specific = false;
+  for (const [i, cell] of cells.entries()) {
+    const dates = line.dates.filter((d) => d.start >= cell.from && d.start <= cell.from + cell.text.length + 1);
+    if (!dates.length) continue;
+    const heading = heads[i]!.text;
+    const column = classify(heading);
+    if (column && column.label !== UNNAMED) specific = true;
+    const head = i > 0 && !line.dates.some((d) => d.start < cells[1]!.from) ? cells[0]!.text : '';
+    const named = classify(`${head} ${heading}`) ?? classify(cell.text);
+    if (!named) continue;
+    groups.push({ label: named.label, problem: named.problem, dates, region: `${head} ${heading} ${cell.text}` });
+    headings.push(heading);
+  }
+  return specific ? { groups, headings } : null;
+}
 
 // ── timezone and hour ───────────────────────────────────────────────────────
 
@@ -221,7 +306,7 @@ type Picked = Pick<FoundDeadline, 'date' | 'monthDay' | 'extendedFrom' | 'extend
 
 /** Reads one label's dates. A string is the reason they cannot be used. */
 function pick(group: Group): Picked[] | string {
-  if (group.label === 'other') return 'Not a main-track deadline';
+  if (group.problem) return group.problem;
   if (group.dates.some((d) => d.ambiguous)) return 'Day and month could be either way round';
   const extended = EXTENDED.test(group.region);
   const live = group.dates.filter((d) => !d.struck);
@@ -245,7 +330,7 @@ function pick(group: Group): Picked[] | string {
   if (live.length === 1 && first!.endMonthDay) {
     const last = { iso: first!.endIso ?? null, monthDay: first!.endMonthDay };
     if (extended && /\bfrom\b/i.test(group.region)) return [replaced(first, last)];
-    if (group.label === 'Notification') return 'A period, not a single date';
+    if (/notification$/i.test(group.label)) return 'A period, not a single date';
     return [{ ...replaced(old, last), note: 'The page gives a period; this is its last day.' }];
   }
   if (live.some((d) => d.endMonthDay)) return 'Several periods under one label';
@@ -265,38 +350,47 @@ function readDeadlines(lines: Line[], taxonomy: Taxonomy, unused: Extraction['un
   const bare = lines.flatMap((l, i) => (isBare(l) && !groupsIn(l) ? [{ i, above: labelLine(lines[i - 1]), below: labelLine(lines[i + 1]) }] : []));
   const lean = bare.filter((b) => b.above && !b.below).length - bare.filter((b) => b.below && !b.above).length;
   const besideOf = new Map(bare.map((b) => [b.i, b]));
+  let header: Line | undefined;
 
   for (const [i, line] of lines.entries()) {
-    if (!line.dates.length) continue;
-    let groups = groupsIn(line);
+    const inTable = line.text.includes('|');
+    if (!line.dates.length) {
+      header = inTable ? (header ?? line) : undefined;
+      continue;
+    }
+    if (!inTable) header = undefined;
+    const byColumn = groupsByColumn(line, header);
+    let groups = byColumn?.groups ?? groupsIn(line);
     let excerpt = line.text;
     if (!groups) {
       const beside = besideOf.get(i);
       if (!beside || (!beside.above && !beside.below)) continue;
-      if (beside.above && beside.below && lean === 0) {
+      // "Deadline" on one side says less than a name on the other.
+      const named = [beside.above, beside.below].filter((n) => n && n.label !== UNNAMED);
+      if (beside.above && beside.below && lean === 0 && named.length !== 1) {
         labelled.add(i);
         unused.push({ excerpt: clip(line.text), reason: 'Could belong to the label above or below' });
         continue;
       }
-      const useAbove = beside.above && (!beside.below || lean > 0);
+      const useAbove = beside.above && (!beside.below || (named.length === 1 ? named[0] === beside.above : lean > 0));
       const label = (useAbove ? beside.above : beside.below)!;
       const labelText = lines[useAbove ? i - 1 : i + 1]!.text;
       excerpt = useAbove ? `${labelText} | ${line.text}` : `${line.text} | ${labelText}`;
-      groups = [{ label, dates: line.dates, region: excerpt }];
+      groups = [{ label: label.label, problem: label.problem, dates: line.dates, region: excerpt }];
     }
     labelled.add(i);
-    for (const g of groups) {
-      const shown = clip(excerpt, g.dates[0]!.start);
+    for (const [n, g] of groups.entries()) {
+      const shown = byColumn ? `${byColumn.headings[n]}: ${clip(line.text, g.dates[0]!.start)}` : clip(excerpt, g.dates[0]!.start);
       const picked = pick(g);
       if (typeof picked === 'string') {
         unused.push({ excerpt: shown, reason: picked });
         continue;
       }
-      const zone = findZone(g.region, taxonomy) ?? findZone(line.text, taxonomy) ?? fallback;
+      const zone = findZone(g.region, taxonomy) ?? findZone(line.text, taxonomy) ?? (byColumn && header ? findZone(header.text, taxonomy) : null) ?? fallback;
       for (const p of picked) {
         const found: FoundDeadline = {
           ...p,
-          stage: g.label as Stage,
+          stage: g.label,
           timezone: zone?.label ?? unknown,
           statedZone: zone?.stated ?? null,
           note: [p.note, hourNote(g.region)].filter(Boolean).join(' ') || null,
@@ -311,7 +405,8 @@ function readDeadlines(lines: Line[], taxonomy: Taxonomy, unused: Extraction['un
       }
     }
   }
-  return { deadlines, labelled };
+  const repeats = (d: FoundDeadline) => d.stage === UNNAMED && deadlines.some((o) => o.stage !== UNNAMED && o.monthDay === d.monthDay && (!d.date || !o.date || o.date === d.date));
+  return { deadlines: deadlines.filter((d) => !repeats(d)), labelled };
 }
 
 // ── structured data ─────────────────────────────────────────────────────────

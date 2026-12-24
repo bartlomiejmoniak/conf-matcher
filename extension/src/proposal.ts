@@ -3,7 +3,7 @@
  * Sending it somewhere would be one more thing done with this object; nothing here sends it.
  */
 import { localDate } from '../../src/lib/dates';
-import type { Series, Venue } from '../../src/lib/types';
+import type { Deadline, Series, Venue } from '../../src/lib/types';
 import { applyRows, type Row } from './rows';
 
 export interface Proposal {
@@ -17,6 +17,8 @@ export interface Proposal {
   changes: { target: string; from: string | null; to: string; excerpt: string; method: string }[];
   /** For venues.json, or for venues.pending.json when it carries `_quarantine`. */
   record: Venue | (Venue & { _quarantine: string[] });
+  /** Workshop, registration and similar dates. Not in `record`: the site would count down to them. */
+  otherDeadlines: Deadline[];
   /** The line for series.json, when the conference is new. */
   series?: Series;
 }
@@ -125,7 +127,7 @@ export function buildProposal(input: {
   const { base, rows, ticked, now, isNew } = input;
   const url = cleanUrl(input.url);
   const covered = coversAll(base, rows, ticked);
-  const accepted = rows.filter((r) => ticked.has(r.id) && r.status !== 'same' && r.status !== 'needs year' && (r.id !== 'confidence' || covered));
+  const accepted = rows.filter((r) => ticked.has(r.id) && r.status !== 'same' && r.status !== 'needs year' && r.status !== 'needs kind' && (r.id !== 'confidence' || covered));
 
   const record = applyRows(base, accepted);
   if (!record.source.urls.includes(url)) record.source.urls.push(url);
@@ -140,6 +142,7 @@ export function buildProposal(input: {
     source: { url, retrievedAt: now.toISOString() },
     changes: accepted.map(({ target, from, to, excerpt, method }) => ({ target, from, to, excerpt, method })),
     record: isNew ? { _quarantine: missing(record), ...record } : record,
+    otherDeadlines: accepted.flatMap((r) => r.other ?? []),
     ...(input.series ? { series: input.series } : {}),
   };
 }

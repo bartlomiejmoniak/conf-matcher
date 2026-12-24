@@ -3,7 +3,7 @@ import { editionLabel, seriesLabel } from '../../../src/lib/series';
 import type { Series, Venue } from '../../../src/lib/types';
 import type { Snapshot } from '../capture';
 import { dataUpdated, series, taxonomy, venues } from '../data';
-import { extract, withYear } from '../extract';
+import { AUTHOR_STAGES, extract, withYear } from '../extract';
 import { identify, knownPages, pageYear } from '../identify';
 import { blankVenue, buildProposal, cleanUrl, confidenceRow, coversAll, fileName, newSeries } from '../proposal';
 import { canMark, isMarking, setMarking } from '../recognise';
@@ -36,10 +36,13 @@ function Review({ page }: { page: Snapshot }) {
   const match = useMemo(() => identify(page, venues, series), [page]);
 
   // '', 'venue:<id>', 'edition:<series id>' or 'new'
-  const [choice, setChoice] = useState(match.kind === 'venue' ? `venue:${match.venue.id}` : match.kind === 'edition' ? `edition:${match.series.id}` : '');
+  const [choice, setChoice] = useState(match.kind === 'venue' ? `venue:${match.venue.id}` : '');
+  // Updating a record is the usual job; adding one is kept out of the way.
+  const [adding, setAdding] = useState(false);
   const [year, setYear] = useState(String((match.kind === 'edition' ? match.year : pageYear(page)) ?? ''));
   const [form, setForm] = useState({ name: '', fullName: '', distinguisher: '' });
   const [years, setYears] = useState<Record<number, number>>({});
+  const [kinds, setKinds] = useState<Record<number, string>>({});
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [done, setDone] = useState('');
   const [now] = useState(() => new Date());
@@ -61,7 +64,7 @@ function Review({ page }: { page: Snapshot }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [problem, kind, id, year, form, url, now]);
 
-  const dated = useMemo(() => ({ ...found, deadlines: found.deadlines.map((d, i) => (years[i] ? withYear(d, years[i]) : d)) }), [found, years]);
+  const dated = useMemo(() => ({ ...found, deadlines: found.deadlines.map((d, i) => ({ ...(years[i] ? withYear(d, years[i]) : d), stage: kinds[i] ?? d.stage })) }), [found, years, kinds]);
   const { rows, unused } = useMemo(() => {
     if (!base) return { rows: [] as Row[], unused: found.unused };
     const compared = rowsFor(dated, base, url, taxonomy);
@@ -97,6 +100,11 @@ function Review({ page }: { page: Snapshot }) {
     setTicked((old) => new Set([...old].filter((t) => t !== row.id)));
   };
 
+  const giveKind = (row: Row, value: string) => {
+    setKinds((old) => ({ ...old, [row.found!]: value }));
+    reset();
+  };
+
   const proposal = () => buildProposal({ base: base!, rows, ticked, url, now, dataUpdated, isNew: kind !== 'venue', series: made?.series ?? undefined });
   const copy = async () => {
     try {
@@ -116,30 +124,47 @@ function Review({ page }: { page: Snapshot }) {
     setDone('Saved to your downloads.');
   };
 
+  const renderRows = (list: Row[]) => (
+    <ul className="px-rows">
+      {list.map((r) => (
+        <RowItem key={r.id} row={r} ticked={ticked.has(r.id)} disabled={r.id === 'confidence' && !covered} onToggle={() => toggle(r)} onYear={(y) => giveYear(r, y)} onKind={(k) => giveKind(r, k)} />
+      ))}
+    </ul>
+  );
+
   return (
     <>
       <section className="px-block">
         <div className="field">
           <label htmlFor="conference">Conference</label>
-          <select id="conference" className="input" value={choice} onChange={(e) => choose(e.target.value)}>
+          <select id="conference" className="input" value={kind === 'venue' ? choice : ''} onChange={(e) => { setAdding(false); choose(e.target.value); }}>
             <option value="">Choose…</option>
-            <optgroup label="In the index">
-              {byName(venues, (v) => v.name).map((v) => (
-                <option key={v.id} value={`venue:${v.id}`}>{editionLabel(v, seriesOf(v.seriesId))} — {v.fullName}</option>
-              ))}
-            </optgroup>
-            <optgroup label="A new edition of">
-              {byName(series, seriesLabel).map((s) => (
-                <option key={s.id} value={`edition:${s.id}`}>{seriesLabel(s)} — {s.fullName}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Not in the index">
-              <option value="new">A new conference</option>
-            </optgroup>
+            {byName(venues, (v) => v.name).map((v) => (
+              <option key={v.id} value={`venue:${v.id}`}>{editionLabel(v, seriesOf(v.seriesId))} — {v.fullName}</option>
+            ))}
           </select>
         </div>
         {match.kind === 'venue' && choice === `venue:${match.venue.id}` && (
           <p className="px-hint">{match.by === 'address' ? 'Recognised by its address.' : 'Recognised by its full name. Check that this is the conference’s own page.'}</p>
+        )}
+        {match.kind === 'edition' && !adding && !choice && (
+          <p className="px-hint">This looks like {seriesLabel(match.series)} {match.year}, which is not in the index yet.</p>
+        )}
+        {!adding && kind !== 'venue' && (
+          <button type="button" className="btn btn-ghost px-add" onClick={() => { setAdding(true); choose(match.kind === 'edition' ? `edition:${match.series.id}` : 'new'); }}>Not listed? Propose it</button>
+        )}
+        {adding && (
+          <div className="field px-form">
+            <label htmlFor="addition">Propose</label>
+            <select id="addition" className="input" value={choice} onChange={(e) => choose(e.target.value)}>
+              <option value="new">A new conference</option>
+              <optgroup label="A new edition of">
+                {byName(series, seriesLabel).map((s) => (
+                  <option key={s.id} value={`edition:${s.id}`}>{seriesLabel(s)} — {s.fullName}</option>
+                ))}
+              </optgroup>
+            </select>
+          </div>
         )}
         {kind === 'new' && (
           <div className="px-form">
@@ -157,11 +182,14 @@ function Review({ page }: { page: Snapshot }) {
           {open.length > 0 && <p className="px-hint">Tick what the page really says.</p>}
           {!rows.length && <p>No dates were found that can be compared.</p>}
           {rows.length > 0 && !open.length && <p>The record already matches this page.</p>}
-          <ul className="px-rows">
-            {open.map((r) => (
-              <RowItem key={r.id} row={r} ticked={ticked.has(r.id)} disabled={r.id === 'confidence' && !covered} onToggle={() => toggle(r)} onYear={(y) => giveYear(r, y)} />
-            ))}
-          </ul>
+          {renderRows(open.filter((r) => !r.other))}
+          {open.some((r) => r.other) && (
+            <>
+              <h2 className="px-group">Other deadlines</h2>
+              <p className="px-hint">Saved in the export beside the record, so they don’t become the conference’s next deadline on the site.</p>
+              {renderRows(open.filter((r) => r.other))}
+            </>
+          )}
           {settled.length > 0 && <p className="px-hint">Already the same: {settled.map((r) => r.label).join(', ')}.</p>}
         </section>
       )}
@@ -204,9 +232,9 @@ function Field({ label, value, onChange, numeric }: { label: string; value: stri
   );
 }
 
-const STATUS: Record<Row['status'], string> = { same: 'Same', change: 'Change', new: 'New', correction: 'Correction', 'needs year': 'Needs a year' };
+const STATUS: Record<Row['status'], string> = { same: 'Same', change: 'Change', new: 'New', correction: 'Correction', 'needs year': 'Needs a year', 'needs kind': 'Which one?' };
 
-function RowItem({ row, ticked, disabled, onToggle, onYear }: { row: Row; ticked: boolean; disabled: boolean; onToggle: () => void; onYear: (y: number) => void }) {
+function RowItem({ row, ticked, disabled, onToggle, onYear, onKind }: { row: Row; ticked: boolean; disabled: boolean; onToggle: () => void; onYear: (y: number) => void; onKind: (k: string) => void }) {
   const [year, setYear] = useState('');
   const waiting = row.status === 'needs year';
   const [month, day] = row.to.split('-').map(Number);
@@ -214,7 +242,7 @@ function RowItem({ row, ticked, disabled, onToggle, onYear }: { row: Row; ticked
   return (
     <li>
       <label className="px-row">
-        <input type="checkbox" checked={ticked && !disabled} disabled={disabled || waiting} onChange={onToggle} />
+        <input type="checkbox" checked={ticked && !disabled} disabled={disabled || waiting || row.status === 'needs kind'} onChange={onToggle} />
         <span>
           <span className="px-title"><strong>{row.label}</strong> <span className="tag tag-neutral">{STATUS[row.status]}</span></span>
           {row.from && <span className="px-from">Recorded: {row.from}</span>}
@@ -226,6 +254,14 @@ function RowItem({ row, ticked, disabled, onToggle, onYear }: { row: Row; ticked
           <input className="input" aria-label={`Year for ${row.label}`} inputMode="numeric" placeholder="Year" value={year} onChange={(e) => setYear(e.target.value)} />
           <button type="submit" className="btn btn-secondary" disabled={!/^20\d{2}$/.test(year)}>Use year</button>
         </form>
+      )}
+      {row.status === 'needs kind' && (
+        <div className="px-year">
+          <select className="input" aria-label="Which deadline is this?" value="" onChange={(e) => onKind(e.target.value)}>
+            <option value="" disabled>Choose…</option>
+            {AUTHOR_STAGES.map((k) => <option key={k}>{k}</option>)}
+          </select>
+        </div>
       )}
       {row.method !== 'this page' && <q>{row.excerpt}</q>}
       {row.note && <span className="px-hint">{row.note}</span>}

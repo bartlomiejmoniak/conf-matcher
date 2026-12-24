@@ -82,6 +82,23 @@ describe('a deadline against the record', () => {
   });
 });
 
+describe('a date the page only calls "deadline"', () => {
+  it('waits until the reader says which one it is', () =>
+    expect(compare(venue([]), 'Deadline: Jan 20, 2027').rows).toMatchObject([{ status: 'needs kind', found: 0, label: 'Deadline' }]));
+  it('needs nothing when the record already has that date', () =>
+    expect(compare(venue([paper('2027-01-20')]), 'Deadline: Jan 20, 2027').rows).toMatchObject([{ status: 'same', target: 'deadline Paper' }]));
+});
+
+describe('deadlines that are not for main-track authors', () => {
+  it('are saved beside the record, because the site counts down to anything in it', () => {
+    const c = compare(venue([paper('2027-01-20')]), 'Workshop proposals: Oct 10, 2026 AoE');
+    expect(c.rows).toMatchObject([{ status: 'new', label: 'Workshop proposals', other: { stage: 'Workshop proposals', date: '2026-10-10', timezone: 'AoE' } }]);
+    expect(c.after.deadlines).toEqual([paper('2027-01-20')]);
+  });
+  it('are compared as usual when the record already holds one', () =>
+    expect(compare(venue([paper('2027-05-01', { stage: 'Early registration' })]), 'Early registration: May 8, 2027').after.deadlines[0]).toMatchObject({ extendedTo: '2027-05-08' }));
+});
+
 describe('timezone', () => {
   it('offers a zone the record lacks', () => {
     const c = compare(venue([paper('2027-01-20', { timezone: 'see CFP' })]), 'Paper: Jan 20, 2027 AoE');

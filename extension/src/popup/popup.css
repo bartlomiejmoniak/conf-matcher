@@ -24,6 +24,9 @@ body { width: 420px; font-size: 14px; }
 q { display: block; margin-top: var(--space-1); padding-left: var(--space-2); border-left: 2px solid var(--color-divider); font-size: 12px; overflow-wrap: anywhere; }
 .px-year { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .px-year .input { width: 90px; }
+.px-year select.input { width: 200px; }
+.px-add { padding-block: var(--space-1); font-size: 12px; }
+.px-group { margin: var(--space-4) 0 0; font-size: 14px; }
 summary { cursor: pointer; font-weight: 600; }
 .px-unused li { padding: var(--space-2) 0 0; font-size: 12px; }
 .px-foot { position: sticky; bottom: 0; padding: var(--space-3) var(--space-4); background: var(--color-surface); border-block: 2px solid var(--color-divider); }

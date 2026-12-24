@@ -60,6 +60,13 @@ describe('an update', () => {
       { target: 'deadline Notification', from: null, to: '22 Jan 2027 (AoE)', excerpt: 'Notification: Jan 22, 2027 AoE', method: 'date rule' },
     ]);
   });
+  it('keeps other deadlines out of the record but in the export', () => {
+    const p = build(venue(), [...lines, 'Workshop proposals: Oct 10, 2026 AoE']);
+    expect(p.otherDeadlines).toEqual([{ stage: 'Workshop proposals', date: '2026-10-10', extendedTo: null, extensionNote: null, timezone: 'AoE' }]);
+    expect(p.changes.at(-1)!.target).toBe('other deadline Workshop proposals');
+    expect((p.record as Venue).deadlines.map((d) => d.stage)).not.toContain('Workshop proposals');
+    expect(validate(p)).toMatch(/ 0 error\(s\)/);
+  });
   it('contains only what was ticked', () => {
     const p = build(venue(), lines, () => false);
     expect(p.changes).toEqual([]);

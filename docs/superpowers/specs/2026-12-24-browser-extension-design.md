@@ -1,7 +1,7 @@
 # Browser extension — design (roadmap item 2, first part)
 
-**Status:** decided by the build session under the maintainer's request for autonomy. The maintainer has
-not reviewed it; the calls worth checking are under "Calls made".
+**Status:** decided by the build session under the maintainer's request for autonomy, then adjusted to the
+maintainer's guidance of 24 December (marked †). The calls worth checking are under "Calls made".
 
 ## Intent
 
@@ -10,11 +10,14 @@ Confgraph icon. The extension reads that page on their device, compares it with 
 record, and shows each difference with the sentence it came from. They tick what is right and
 copy or download a proposal.
 
+† **Main job:** updating the dates of conferences already in the index. New conferences come mainly from the
+website; the extension can propose one too, behind a quiet button.
+
 **Success:** a maintainer can put the exported record into `data/` and `npm run validate` passes,
 and a user can verify that nothing left their machine.
 
 **Non-goals for v1:** sending proposals, accounts, reputation, an AI model, Safari, store publication,
-reading PDFs or embedded frames, topics, rankings and fees.
+reading PDFs or embedded frames, live sync, topics, rankings and fees.
 
 **Would make it a failure:** a visited address leaving the device; an invented date; a tick the user did not make.
 
@@ -49,7 +52,10 @@ reading PDFs or embedded frames, topics, rankings and fees.
 
 - `capturePage()` runs once in the page and returns its address, title, main heading, language, JSON-LD and visible text lines. Struck-through text stays marked, because a struck date is how sites show an extension. Table rows and term/definition pairs become one line.
 - **Structured data first:** a schema.org `Event` gives event dates, city, country and format.
-- **Then date rules:** abstract, paper, supplementary, notification, camera-ready. Workshop, tutorial, demo, registration and similar dates are recognised so they are not mistaken for the main track.
+- **Then date rules**, † for every deadline the page names, in sentences, lists, cards and tables, including tables with the stages across the top:
+  - **For authors** (go into the record): abstract, paper, supplementary, reviews released, rebuttal, notification, camera-ready, author registration.
+  - **Others** (saved beside the record): workshop, tutorial, demo, student, award, travel grant, early registration and similar, each under its own name.
+  - A date labelled only "deadline" is offered once the reader says which deadline it is.
 - **Never guessed:**
   - A date without a year asks the user for the year.
   - `03/04/2027` is reported as ambiguous, not used.
@@ -71,7 +77,8 @@ reading PDFs or embedded frames, topics, rankings and fees.
 | Later | `extendedTo`; `date` untouched |
 | Later, but the record is `projected` | Replaces `date`: a guess was never an original |
 | Earlier | A correction, labelled as such |
-| Stage not in the record | New entry in date order |
+| Author stage not in the record | New entry in date order |
+| Other deadline not in the record | Kept in `otherDeadlines`, outside `record` |
 | Record has several rounds of that stage | Not used; reason shown |
 
 All ticks start empty. Two dates for one stage exclude each other. Once every date in a `projected` or
@@ -79,17 +86,28 @@ All ticks start empty. Two dates for one stage exclude each other. Once every da
 
 ## Export
 
-`{ format: "confgraph-proposal", version: 1, kind, venueId, base, source: { url, retrievedAt }, changes: [{ path, from, to, excerpt, method }], record, series? }`
+`{ format: "confgraph-proposal", version: 1, kind, venueId, base, source: { url, retrievedAt }, changes: [{ path, from, to, excerpt, method }], record, otherDeadlines, series? }`
 
 - **Update:** `record` is the complete edited venue record, valid against the schema and `validate.mjs`. The page is added to `source.urls`. `verifiedOn` moves only when every deadline was seen on this page.
 - **New edition or conference:** `record` has a `_quarantine` list of what is missing and belongs in `venues.pending.json`, as CLAUDE.md requires. A new conference also carries its `series` line.
 - `base` holds the record's `verifiedOn` and the data file's date, so a stale extension can be noticed.
 - Fragments, credentials and tracking or session parameters are cut from the address, and the user sees the result before exporting.
-- **Seam for later:** `buildProposal()` returns a plain object; submission is one more button that sends it.
+- † `retrievedAt` is the moment the page was read, so every saved date carries it.
+
+## Later: sync †
+
+There is no server yet. When the intake service exists:
+
+- Signing in and an explicit switch turn sync on; it is off by default.
+- Confirmed proposals wait in a local queue and are sent in batches, not instantly. Failed sends are retried.
+- What is sent is exactly the exported object: no page content, no browsing.
+- It needs one named host in the security policy, a `storage` permission and the contributor terms.
+- `buildProposal()` already returns the plain object to send.
 
 ## Calls made
 
 1. Export only, by copy or download.
 2. A lit icon rather than opening by itself. Opening by itself would need access to those sites.
 3. In Firefox the known-page button is always on, because it needs no permission and tells the extension nothing.
-4. Tests and build are separate from the site's, with a separate CI job, so an extension fault cannot block a site deploy.
+4. Other deadlines stay out of `record.deadlines`, because the site counts down to the next entry there, whatever it is. A workshop-proposal date would show as the conference's next deadline. Showing them needs a small change to the site first.
+5. Tests and build are separate from the site's, with a separate CI job, so an extension fault cannot block a site deploy.

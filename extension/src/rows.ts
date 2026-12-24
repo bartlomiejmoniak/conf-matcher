@@ -2,9 +2,9 @@
 import { fmtDate, fmtRange } from '../../src/lib/dates';
 import { effectiveDate } from '../../src/lib/matching';
 import type { Deadline, Taxonomy, Venue } from '../../src/lib/types';
-import { classify, type Extraction, type FoundDeadline, type Method, type Sourced } from './extract';
+import { classify, isForAuthors, UNNAMED, type Extraction, type FoundDeadline, type Method, type Sourced } from './extract';
 
-export type Status = 'same' | 'change' | 'new' | 'correction' | 'needs year';
+export type Status = 'same' | 'change' | 'new' | 'correction' | 'needs year' | 'needs kind';
 
 export interface Row {
   id: string;
@@ -17,8 +17,10 @@ export interface Row {
   excerpt: string;
   method: Method | 'this page';
   note: string | null;
-  /** Position in `Extraction.deadlines`, for the row that waits for a year. */
+  /** Position in `Extraction.deadlines`, for a row that waits for a year or a kind. */
   found?: number;
+  /** A deadline kept beside the record, since the site counts down to everything in it. */
+  other?: Deadline;
   /** Edits a copy of the record. */
   apply: (v: Venue) => void;
 }
@@ -76,7 +78,9 @@ function deadlineRows(x: Extraction, venue: Venue, taxonomy: Taxonomy, unused: E
   const projected = venue.source.confidence === 'projected';
 
   for (const [i, found] of x.deadlines.entries()) {
-    const entries = venue.deadlines.filter((d) => classify(d.stage)?.label === found.stage);
+    const entries = venue.deadlines.filter((d) =>
+      found.stage === UNNAMED ? found.date !== null && [d.date, effectiveDate(d)].includes(found.date) : classify(d.stage)?.label === found.stage,
+    );
     const base = {
       id: `d${i}`,
       excerpt: found.excerpt,
@@ -91,6 +95,10 @@ function deadlineRows(x: Extraction, venue: Venue, taxonomy: Taxonomy, unused: E
       rows.push({ ...base, status: 'needs year', from: entries.length === 1 ? span(entries[0]!.date, entries[0]!.extendedTo) : null, to: found.monthDay, note: join('The page gives no year.', found.note, zoneNote), apply: () => {} });
       continue;
     }
+    if (!entries.length && found.stage === UNNAMED) {
+      rows.push({ ...base, status: 'needs kind', from: null, to: fmtDate(date), note: join('The page does not say which deadline this is.', found.note, zoneNote), apply: () => {} });
+      continue;
+    }
     if (!entries.length) {
       const lostOriginal = found.extended && !found.extendedFrom;
       const entry: Deadline = {
@@ -100,13 +108,15 @@ function deadlineRows(x: Extraction, venue: Venue, taxonomy: Taxonomy, unused: E
         extensionNote: found.extendedFrom ? 'extended, per the CFP page' : lostOriginal ? 'extended; original date not on the CFP page' : null,
         timezone: found.timezone,
       };
+      const other = !isForAuthors(found.stage);
       rows.push({
         ...base,
+        ...(other ? { target: `other deadline ${found.stage}`, other: entry } : {}),
         status: 'new',
         from: null,
         to: `${span(entry.date, entry.extendedTo)} (${found.timezone})`,
         note: join(lostOriginal ? 'This is an extended date; the original date is not on the page.' : null, found.note, zoneNote),
-        apply: (v) => void v.deadlines.push({ ...entry }),
+        apply: (v) => void (other || v.deadlines.push({ ...entry })),
       });
       continue;
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import taxonomy from '../../../data/taxonomy.json';
 import type { Taxonomy } from '../../../src/lib/types';
-import { extract, withYear } from '../extract';
+import { extract, isForAuthors, withYear } from '../extract';
 import type { Snapshot } from '../capture';
 import { fixture } from './page';
 
@@ -32,18 +32,62 @@ describe('stages', () => {
     expect(chain('Abstract', 'Jan 20, 2027', 'Paper submission', 'Jan 27, 2027')).toEqual([['Abstract', '2027-01-20'], ['Paper', '2027-01-27']]));
   it('takes the label from the line below when the page lists dates first', () =>
     expect(chain('Important dates', 'Jan 20, 2027', 'Abstract', 'Jan 27, 2027', 'Paper submission')).toEqual([['Abstract', '2027-01-20'], ['Paper', '2027-01-27']]));
-  it.each(['Workshop proposals due', 'Tutorial submission', 'Early registration', 'Author registration deadline', 'Student consortium papers', 'Submission site opens', 'Rebuttal period', 'Workshop paper notification'])(
-    'sets aside "%s" and says so',
-    (label) => {
-      const x = read(`${label}: Jan 20, 2027`);
-      expect(x.deadlines).toEqual([]);
-      expect(x.unused).toMatchObject([{ reason: 'Not a main-track deadline' }]);
-    },
-  );
+  it.each([
+    ['Workshop proposals due', 'Workshop proposals'],
+    ['Workshop paper submission', 'Workshop submission'],
+    ['Workshop paper notification', 'Workshop notification'],
+    ['Tutorial submission deadline', 'Tutorial submission'],
+    ['Demo camera-ready', 'Demo camera-ready'],
+    ['Doctoral consortium applications due', 'Doctoral consortium deadline'],
+    ['Travel grant deadline', 'Travel grant deadline'],
+    ['Early registration', 'Early registration'],
+    ['Author registration deadline', 'Author registration'],
+    ['Registration deadline', 'Registration'],
+    ['Rebuttal due', 'Rebuttal closes'],
+    ['Reviews released to authors', 'Reviews released'],
+    ['Early-reject notification', 'Early-reject notification'],
+    ['Deadline', 'Deadline'],
+    ['Papers', 'Paper'],
+  ])('names "%s" as %s', (label, stage) => expect(chain(`${label}: Jan 20, 2027`)).toEqual([[stage, '2027-01-20']]));
+  it('takes a rebuttal period to close on its last day', () =>
+    expect(chain('Rebuttal period: Jan 5-12, 2027')).toEqual([['Rebuttal closes', '2027-01-12']]));
+  it.each([
+    ['Submission site opens: Jan 20, 2027', 'Marks an opening, not a deadline'],
+    ['Workshops: Jan 20, 2027', 'Does not say what is due'],
+  ])('sets aside "%s"', (line, reason) => expect(read(line)).toMatchObject({ deadlines: [], unused: [{ reason }] }));
+  it('finds a date beside the bare word "deadline", wherever it stands', () => {
+    for (const lines of [['The deadline is Jan 20, 2027'], ['Deadline', 'Jan 20, 2027'], ['Deadline | Jan 20, 2027'], ['Jan 20, 2027 (deadline)']]) {
+      expect(chain(...lines)).toEqual([['Deadline', '2027-01-20']]);
+    }
+  });
+  it('drops a bare "deadline" that repeats a named one', () =>
+    expect(chain('Paper submission: Jan 20, 2027', 'Deadline: Jan 20, 2027')).toEqual([['Paper', '2027-01-20']]));
+  it('knows which deadlines are for authors of main-track papers', () =>
+    expect(['Paper', 'Rebuttal closes', 'Author registration', 'Workshop submission', 'Early registration'].map(isForAuthors)).toEqual([true, true, true, false, false]));
+
   it('does not read a sentence that only mentions a paper', () =>
     expect(chain('The best paper of the previous edition was presented to a large audience in Oslo on Jan 20, 2026.')).toEqual([]));
   it('lists the same date once', () => expect(chain('Paper: Jan 27, 2027', 'Paper submission: Jan 27, 2027')).toHaveLength(1));
   it('keeps conflicting dates so the reader can choose', () => expect(chain('Paper: Jan 27, 2027', 'Paper: Feb 1, 2027')).toHaveLength(2));
+});
+
+describe('tables with the stages across the top', () => {
+  it('reads each column under its own heading', () =>
+    expect(chain('Track | Abstract | Paper | Notification', 'Main | Jan 20, 2027 | Jan 27, 2027 | Apr 2, 2027')).toEqual([
+      ['Abstract', '2027-01-20'], ['Paper', '2027-01-27'], ['Notification', '2027-04-02'],
+    ]));
+  it('combines the row and the column', () =>
+    expect(chain('Track | Submission deadline | Notification', 'Research papers | Jan 27, 2027 | Apr 2, 2027', 'Workshops | Feb 10, 2027 | Mar 2, 2027')).toEqual([
+      ['Paper', '2027-01-27'], ['Notification', '2027-04-02'], ['Workshop submission', '2027-02-10'], ['Workshop notification', '2027-03-02'],
+    ]));
+  it('uses the row label when the heading only says "Deadline"', () =>
+    expect(chain('Item | Deadline', 'Abstract | Jan 20, 2027', 'Full paper | Jan 27, 2027')).toEqual([['Abstract', '2027-01-20'], ['Paper', '2027-01-27']]));
+  it('keeps an extension inside its cell', () =>
+    expect(read('Abstract | Paper', 'Jan 13, 2027 | \uE000Jan 20, 2027\uE001 Jan 27, 2027').deadlines).toMatchObject([
+      { stage: 'Abstract', date: '2027-01-13', extendedFrom: null }, { stage: 'Paper', date: '2027-01-27', extendedFrom: '2027-01-20' },
+    ]));
+  it('quotes the heading with the row', () =>
+    expect(read('Track | Paper', 'Main | Jan 27, 2027').deadlines[0]!.excerpt).toBe('Paper: Main | Jan 27, 2027'));
 });
 
 describe('extended deadlines', () => {
@@ -145,6 +189,7 @@ describe('whole pages', () => {
     expect(x.deadlines.map((d) => [d.stage, d.date, d.extendedFrom, d.timezone])).toEqual([
       ['Abstract', '2026-09-20', null, 'AoE'],
       ['Paper', '2026-10-02', '2026-09-25', 'AoE'],
+      ['Workshop proposals', '2026-10-10', null, 'AoE'],
       ['Notification', '2027-01-22', null, 'AoE'],
       ['Camera-ready', null, null, 'AoE'],
     ]);
@@ -155,10 +200,11 @@ describe('whole pages', () => {
     expect(x.deadlines.map((d) => [d.stage, d.date, d.extendedFrom, d.statedZone])).toEqual([
       ['Paper', '2027-01-24', '2027-01-10', 'CET'],
       ['Notification', '2027-03-20', null, null],
+      ['Early registration', '2027-05-01', null, null],
     ]);
   });
   it('reads definitions and cards', () =>
     expect(extract(fixture('definition-cards'), tax).deadlines.map((d) => [d.stage, d.date])).toEqual([
-      ['Abstract', '2028-01-20'], ['Paper', '2028-01-27'], ['Notification', '2028-04-02'], ['Camera-ready', '2028-05-05'],
+      ['Abstract', '2028-01-20'], ['Paper', '2028-01-27'], ['Notification', '2028-04-02'], ['Camera-ready', '2028-05-05'], ['Deadline', '2028-02-09'],
     ]));
 });

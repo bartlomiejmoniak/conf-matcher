@@ -33,13 +33,15 @@ npm run ext:typecheck
 - **`kind: "update"`** — `record` is the whole edited record for `data/venues.json`. First compare `base` with the repo: if the record has changed since that release, apply `changes` by hand instead.
 - **`kind: "new"`** — `record` goes into `data/venues.pending.json`; `_quarantine` lists what is missing. If there is a `series`, add that line to `data/series.json`.
 
+`otherDeadlines` holds workshop, registration and similar dates. They are not in `record`, because the site would count down to them.
+
 Then run `npm run validate`.
 
 ## Limits
 
 - Reads English dates only. It does not read PDFs, images or embedded frames.
 - For a conference with several rounds of the same deadline, it uses a date only if that date is already recorded.
-- Topics, rankings, fees and workshops are not read.
+- Topics, rankings and fees are not read.
 - Its data is as old as its release.
 - The fixtures are hand-written, not real pages.
 
