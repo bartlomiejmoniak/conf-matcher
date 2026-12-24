@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { DataIssue, Filters, PaperProfile, Venue, VenueView } from './lib/types';
 import { loadData } from './lib/data';
 import { toView } from './lib/matching';
 import { editionLabel } from './lib/series';
-import { asCosts, asProfile, asSaved, asTheme, KEYS, read, write } from './lib/storage';
-import { asPapers } from './lib/papers';
-import { asWork, submissionsAt, type Work } from './lib/work';
-import { asFollows, toggleFollow, watchRows, type Follow } from './lib/follows';
+import { asCosts, asTheme, KEYS, read, write } from './lib/storage';
+import { createUserStore } from './lib/userStore';
+import { submissionsAt, type Work } from './lib/work';
+import { toggleFollow, watchRows, type Follow } from './lib/follows';
 import { DEFAULT_FILTERS, parseHash, toHash, type UrlState } from './lib/urlState';
 import Browse from './views/Browse';
 import Detail from './views/Detail';
@@ -21,14 +21,17 @@ import { Flag, ICON, Moon, Sun } from './components/Icons';
 type Loaded = Awaited<ReturnType<typeof loadData>>;
 type DataState = { status: 'loading' } | { status: 'ready'; data: Loaded } | { status: 'error'; message: string };
 
+const store = createUserStore();
+const setWork = (w: Work | ((prev: Work) => Work)) => store.edit((d) => ({ ...d, work: typeof w === 'function' ? w(d.work) : w }));
+const setPaper = (p: PaperProfile | ((prev: PaperProfile) => PaperProfile)) => store.edit((d) => ({ ...d, paper: typeof p === 'function' ? p(d.paper) : p }));
+const onToggleFollow = (f: Follow) => store.edit((d) => ({ ...d, follows: toggleFollow(d.follows, f) }));
+
 export default function App() {
   const [dataState, setDataState] = useState<DataState>({ status: 'loading' });
 
   // ── persisted preferences ────────────────────────────────────────────────
   const [theme, setTheme] = useState<'light' | 'dark'>(() => read(KEYS.theme, asTheme));
-  const [follows, setFollows] = useState<Follow[]>(() => read(KEYS.follows, (raw) => asFollows(raw, read(KEYS.saved, asSaved))));
-  const [paper, setPaper] = useState<PaperProfile>(() => read(KEYS.paper, asProfile));
-  const [work, setWork] = useState<Work>(() => read(KEYS.work, (raw) => asWork(raw, read(KEYS.papers, asPapers))));
+  const { follows, work, paper } = useSyncExternalStore(store.subscribe, store.get);
   const [costs, setCosts] = useState<Record<string, CostInputs>>(() => read(KEYS.cost, asCosts));
 
   // ── shareable state, mirrored into the URL hash ──────────────────────────
@@ -60,9 +63,11 @@ export default function App() {
   }, []);
 
   useEffect(() => { write(KEYS.theme, theme); document.documentElement.dataset.theme = theme; }, [theme]);
-  useEffect(() => { write(KEYS.follows, follows); }, [follows]);
-  useEffect(() => { write(KEYS.paper, paper); }, [paper]);
-  useEffect(() => { write(KEYS.work, work); }, [work]);
+  // Another tab changed something.
+  useEffect(() => {
+    window.addEventListener('storage', store.refresh);
+    return () => window.removeEventListener('storage', store.refresh);
+  }, []);
   useEffect(() => { write(KEYS.cost, costs); }, [costs]);
 
   useEffect(() => {
@@ -96,7 +101,6 @@ export default function App() {
 
   // ── actions shared across views ──────────────────────────────────────────
   const watched = useMemo(() => watchRows(follows, views, work.submissions.map((s) => s.venueId)), [follows, views, work.submissions]);
-  const onToggleFollow = useCallback((f: Follow) => setFollows((prev) => toggleFollow(prev, f)), []);
 
   /** Compare holds two to four venues; selecting a fifth drops the oldest. */
   const toggleCompare = useCallback((id: string) => {
