@@ -1,9 +1,11 @@
 import { fmtDate, fmtRange, relative } from '../lib/dates';
 import { icsHref } from '../lib/ics';
-import { AcceptanceChart, AcceptanceText, ConfidenceNote, EmptyState, Label, SmallLabel, place } from '../components/Bits';
+import { AcceptanceChart, AcceptanceText, ClosedCycleHint, ConfidenceNote, EmptyState, Label, SmallLabel, place } from '../components/Bits';
 import { Facts } from '../components/ResultRow';
+import { isFollowing } from '../lib/follows';
+import { seriesLabel } from '../lib/series';
 import type { ViewProps } from './shared';
-import { ArrowLeft, ArrowLeftRight, CalendarPlus, Check, ExternalLink, Flag, Globe, ICON, ICON_SM, Save } from '../components/Icons';
+import { ArrowLeft, ArrowLeftRight, CalendarPlus, Check, ExternalLink, Flag, Globe, ICON, ICON_SM, Plus } from '../components/Icons';
 import { CostEstimator } from '../components/CostEstimator';
 
 interface Props extends ViewProps {
@@ -11,7 +13,7 @@ interface Props extends ViewProps {
   back: () => void;
 }
 
-export default function Detail({ id, back, byId, data, saved, compare, costs, setCost, toggleSaved, toggleCompare, openDetail }: Props) {
+export default function Detail({ id, back, byId, data, follows, compare, costs, setCost, toggleFollow, toggleCompare, openDetail, openSeries }: Props) {
   const v = id ? byId.get(id) : undefined;
 
   if (!v) {
@@ -28,6 +30,8 @@ export default function Detail({ id, back, byId, data, saved, compare, costs, se
   }
 
   const ics = icsHref(v);
+  const following = isFollowing(follows, { kind: 'edition', targetId: v.id });
+  const series = data.series.find((s) => s.id === v.seriesId);
   const displayed = Object.entries(data.taxonomy.rankingSources).filter(([k, s]) => !k.startsWith('$') && s.displayed);
 
   return (
@@ -54,9 +58,9 @@ export default function Detail({ id, back, byId, data, saved, compare, costs, se
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            <button type="button" className="btn btn-primary" onClick={() => toggleSaved(v.id)} aria-pressed={saved.includes(v.id)} style={{ fontSize: 13 }}>
-              {saved.includes(v.id) ? <Check size={ICON} /> : <Save size={ICON} />}
-              {saved.includes(v.id) ? 'Saved' : 'Save to watchlist'}
+            <button type="button" className="btn btn-primary" onClick={() => toggleFollow({ kind: 'edition', targetId: v.id })} aria-pressed={following} style={{ fontSize: 13 }}>
+              {following ? <Check size={ICON} /> : <Plus size={ICON} />}
+              {following ? 'Following this edition' : 'Follow this edition'}
             </button>
             <button type="button" className="btn btn-secondary" onClick={() => toggleCompare(v.id)} aria-pressed={compare.includes(v.id)} style={{ fontSize: 13 }}>
               {compare.includes(v.id) ? <Check size={ICON} /> : <ArrowLeftRight size={ICON} />}
@@ -80,7 +84,15 @@ export default function Detail({ id, back, byId, data, saved, compare, costs, se
                 Website
               </a>
             )}
+            {series && (
+              <button type="button" className="btn btn-ghost" onClick={() => openSeries(series.id)} style={{ fontSize: 13 }}>
+                All {seriesLabel(series)} editions
+              </button>
+            )}
           </div>
+          {!isFollowing(follows, { kind: 'series', targetId: v.seriesId }) && (
+            <div style={{ marginTop: 12 }}><ClosedCycleHint v={v} openSeries={openSeries} /></div>
+          )}
         </div>
 
         <aside style={{ borderLeft: '2px solid var(--color-divider)', paddingLeft: 24 }}>

@@ -6,12 +6,15 @@
  */
 import { readFileSync } from 'node:fs';
 import Ajv from 'ajv';
+import { checkSeries } from './checks/series.mjs';
 
 const read = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const schema = read('data/venue.schema.json');
 const doc = read('data/venues.json');
 const taxonomy = read('data/taxonomy.json');
 const lexicon = read('data/query-lexicon.json');
+
+const seriesDoc = read('data/series.json');
 
 const errors = [];
 const warnings = [];
@@ -25,7 +28,13 @@ if (!validate(doc)) {
   for (const e of validate.errors) err(`schema ${e.instancePath || '/'} ${e.message}`);
 }
 
+const validateSeries = ajv.compile(read('data/series.schema.json'));
+if (!validateSeries(seriesDoc)) {
+  for (const e of validateSeries.errors) err(`series schema ${e.instancePath || '/'} ${e.message}`);
+}
+
 const venues = doc.venues ?? [];
+for (const e of checkSeries(seriesDoc.series ?? [], venues)) err(e);
 const ids = new Set();
 const TOPICS = new Set(taxonomy.topics);
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

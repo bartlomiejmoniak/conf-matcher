@@ -7,12 +7,17 @@ const base: UrlState = {
   sort: 'fit',
   view: 'browse',
   detailId: null,
+  seriesId: null,
   compare: [],
 };
 
 const roundTrip = (s: UrlState): UrlState => parseHash(toHash(s));
 
 describe('hash round trip', () => {
+  it('keeps the open series page', () => {
+    expect(roundTrip({ ...base, view: 'series', seriesId: 'iclr' })).toMatchObject({ view: 'series', seriesId: 'iclr' });
+  });
+
   it('writes nothing when everything is at its default', () => {
     expect(toHash(base)).toBe('');
   });

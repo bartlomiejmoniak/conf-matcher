@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Confgraph conference series",
+  "type": "object",
+  "required": [
+    "series"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "series": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "fullName"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Permanent, never shown to readers. The first series with a given acronym takes the plain one (icis); a later one gets a longer id (icis-computing)."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The short name without a year, e.g. \"ICLR\"."
+          },
+          "fullName": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The expanded official name, without an ordinal."
+          },
+          "distinguisher": {
+            "type": "string",
+            "minLength": 1,
+            "description": "A word or two shown after the name, e.g. \"information systems\". Required on every series whose name another series shares."
+          }
+        }
+      }
+    }
+  }
+}

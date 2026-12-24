@@ -15,15 +15,16 @@
     "venue": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "fullName", "kind", "location", "event", "topics", "rankings", "acceptance", "review", "deadlines", "source"],
+      "required": ["id", "seriesId", "name", "fullName", "kind", "location", "event", "topics", "rankings", "acceptance", "review", "deadlines", "source"],
       "properties": {
         "id": {
           "type": "string",
           "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
           "description": "Stable slug, never reused or renamed: acronym-year, e.g. iclr-2027. Used in URLs, saved watchlists and paper-progress keys — changing it orphans a user's tracked papers."
         },
-        "name": { "type": "string", "description": "Display name including the year, e.g. \"ICLR 2027\". For workshops, the short workshop name without the host." },
-        "fullName": { "type": "string", "description": "Expanded official name, no acronym." },
+        "seriesId": { "type": "string", "description": "The conference this is one edition of: an id in series.json, e.g. iclr for iclr-2027." },
+        "name": { "type": "string", "minLength": 1, "description": "Display name including the year, e.g. \"ICLR 2027\". For workshops, the short workshop name without the host." },
+        "fullName": { "type": "string", "minLength": 1, "description": "Expanded official name, no acronym." },
         "kind": { "enum": ["conference", "workshop"] },
         "hostVenueId": { "type": ["string", "null"], "description": "Required for workshops: the id of the conference it is co-located with. null for conferences." },
         "broadScope": { "type": "boolean", "default": false, "description": "true for general-purpose venues (NeurIPS, ICML, AAAI) that accept most ML subfields. Softens a weak topic match to partial." },

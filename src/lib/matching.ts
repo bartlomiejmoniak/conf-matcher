@@ -1,5 +1,6 @@
-import type { Deadline, MatchBand, PaperProfile, SortKey, Taxonomy, Venue, VenueView } from './types';
+import type { Deadline, MatchBand, PaperProfile, Series, SortKey, Taxonomy, Venue, VenueView } from './types';
 import { utc } from './dates';
+import { editionLabel } from './series';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -78,7 +79,8 @@ export function toView(
   taxonomy: Taxonomy,
   paper: PaperProfile,
   hostName: string | null,
-  now = Date.now()
+  now = Date.now(),
+  series?: Series
 ): VenueView {
   const chain = [...venue.deadlines].sort((a, b) => closesAt(a, taxonomy) - closesAt(b, taxonomy));
   const upcoming = chain.find((d) => closesAt(d, taxonomy) > now) ?? null;
@@ -94,6 +96,7 @@ export function toView(
 
   return {
     ...venue,
+    name: editionLabel(venue, series),
     nextDeadline,
     daysLeft,
     hoursLeft,

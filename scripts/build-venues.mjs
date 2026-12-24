@@ -120,6 +120,8 @@ for (const src of raw.venues) {
   if (reasons.length) {
     pending.push({ _quarantine: reasons, ...v });
   } else {
+    // One edition of a series; validate.mjs fails if series.json does not list it yet.
+    v.seriesId = v.id.replace(/-\d{4}$/, '');
     shipped.push(v);
   }
 }

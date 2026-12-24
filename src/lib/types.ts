@@ -23,8 +23,17 @@ export interface Deadline {
   timezone?: string;
 }
 
+/** A conference across its years. `name` is not unique, which is what `distinguisher` is for. */
+export interface Series {
+  id: string;
+  name: string;
+  fullName: string;
+  distinguisher?: string;
+}
+
 export interface Venue {
   id: string;
+  seriesId: string;
   name: string;
   fullName: string;
   kind: Kind;
@@ -130,17 +139,6 @@ export interface PaperProfile {
   readyBy: string;
 }
 
-export interface TrackedPaper {
-  /** This submission. Permanent. */
-  id: string;
-  /** The work behind it, shared by every submission of the same paper. Permanent. */
-  paperId: string;
-  title: string;
-  stage: string;
-  outcome: string;
-  note: string;
-}
-
 export interface Filters {
   topics: string[];
   /** "within N days of today". Any positive day count; the taxonomy only offers shortcuts. */
@@ -161,4 +159,4 @@ export interface Filters {
 }
 
 export type SortKey = 'fit' | 'deadline' | 'ranking' | 'acceptance';
-export type View = 'browse' | 'detail' | 'compare' | 'watchlist' | 'papers';
+export type View = 'browse' | 'detail' | 'series' | 'compare' | 'watchlist' | 'papers';

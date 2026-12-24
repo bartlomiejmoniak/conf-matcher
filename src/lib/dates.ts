@@ -13,6 +13,13 @@ export const daysBetween = (from: string, to: string): number =>
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/** The reader's calendar day for a stored timestamp, as YYYY-MM-DD. */
+export function localDate(timestamp: string): string {
+  const d = new Date(timestamp);
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
 /** "4 Feb 2027" */
 export function fmtDate(iso: string | null | undefined): string {
   if (!iso || !ISO.test(iso)) return '—';

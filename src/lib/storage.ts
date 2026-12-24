@@ -31,9 +31,13 @@ export function write(key: string, value: unknown): void {
 
 export const KEYS = {
   theme: 'cg.theme',
+  /** Read once to seed `follows`, then left alone as a backup. */
   saved: 'cg.saved',
+  follows: 'cg.follows',
   paper: 'cg.paper',
+  /** Read once to seed `work`, then left alone as a backup. */
   papers: 'cg.papers',
+  work: 'cg.work',
   timeline: 'cg.timeline',
   cost: 'cg.cost',
 } as const;
@@ -41,7 +45,7 @@ export const KEYS = {
 // ── shape checks ────────────────────────────────────────────────────────────
 // Storage outlives releases and can be edited by hand, so nothing read from it is trusted to
 // have the right shape: what fits is kept, what does not falls back to the default.
-// Papers have their own, `asPapers`, next to the store it reads.
+// Follows and papers have their own, `asFollows` and `asWork`, next to the stores they read.
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);

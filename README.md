@@ -38,6 +38,7 @@ the build rather than shipping.
 ```
 data/                   the content contract — hand-edited, the source of truth
   venues.json           60 shipping venue records
+  series.json           the conference series those records are editions of
   venues.pending.json   17 quarantined records, each with its _quarantine reason
   venue.schema.json     authoritative field list (see docs/SCHEMA_CHANGES.md)
   taxonomy.json         controlled vocabularies
@@ -49,8 +50,11 @@ src/lib/                the domain layer, framework-free and unit-tested
   parser.ts             the plain-language bar
   filtering.ts          chip filters
   data.ts               loading + the load-time integrity checks
+  series.ts             a conference across its years, and its label when names clash
+  follows.ts            what the watchlist holds: one edition, or a whole series
+  work.ts               papers and the submissions made of each
   urlState.ts           hash <-> state
-src/views/              Browse · Detail · Compare · Watchlist
+src/views/              Browse · Detail · Series · Compare · Watchlist · Papers
 _ds/modernist-*/        the Modernist design system — every colour and space comes from here
 scripts/                validate.mjs, build-venues.mjs
 docs/                   DEPLOYMENT.md, SCHEMA_CHANGES.md, the original design prototype
@@ -95,7 +99,7 @@ Read [`DATA_GUIDE.md`](DATA_GUIDE.md) first, then `data/venue.schema.json`. The 
 matter most:
 
 - **One record per venue per year.** `ICLR 2027` and `ICLR 2028` are two records.
-- **Ids are permanent.** Watchlists and paper progress are keyed on them in browser storage;
+- **Ids are permanent.** Follows and submissions are keyed on venue and series ids in browser storage;
   renaming one orphans a user's tracked work.
 - **Never overwrite an extended deadline** — original in `date`, extension in `extendedTo`.
 - **Three to six broad topics.** Over-tagging destroys the match signal. If a venue really

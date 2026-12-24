@@ -1,4 +1,7 @@
-import type { Taxonomy, TrackedPaper } from '../lib/types';
+import type { ReactNode } from 'react';
+import { fmtDate, localDate } from '../lib/dates';
+import type { Taxonomy } from '../lib/types';
+import type { Submission } from '../lib/work';
 import { SmallLabel } from './Bits';
 import { ICON_SM, X } from './Icons';
 
@@ -50,41 +53,52 @@ export function StageBar({
   );
 }
 
-/**
- * One tracked paper, editable. Shared by the Watchlist row expansion and the Papers view,
- * which both write into the same `cg.papers` store.
- */
-export function PaperEditor({
-  paper,
-  taxonomy,
+/** The paper's title. It belongs to the paper, so editing it anywhere changes it everywhere. */
+export function PaperTitle({
+  title,
   onChange,
-  onTitleDone,
-  onRemove,
-  /** Shown after the title, naming which venue this entry targets. */
-  context,
+  onDone,
 }: {
-  paper: TrackedPaper;
+  title: string;
+  onChange: (title: string) => void;
+  /** The field was left, so the title is now whole. */
+  onDone: () => void;
+}) {
+  return (
+    <input
+      className="input"
+      value={title}
+      onChange={(e) => onChange(e.target.value)}
+      onBlur={onDone}
+      placeholder="Paper title"
+      aria-label="Paper title"
+      style={{ flex: '1 1 260px', minHeight: 30, fontSize: 13 }}
+    />
+  );
+}
+
+/** One submission, editable. Shared by the Watchlist row expansion and the Papers view. */
+export function SubmissionEditor({
+  submission,
+  taxonomy,
+  heading,
+  onChange,
+  onRemove,
+}: {
+  submission: Submission;
   taxonomy: Taxonomy;
-  onChange: (patch: Partial<TrackedPaper>) => void;
-  /** The title field was left, so the title is now whole. */
-  onTitleDone: () => void;
+  /** The half of the pair the surrounding view does not already show: the title, or the venue. */
+  heading: ReactNode;
+  onChange: (patch: Partial<Pick<Submission, 'stage' | 'outcome' | 'note'>>) => void;
   onRemove: () => void;
-  context?: string;
 }) {
   return (
     <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid var(--color-divider)' }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
-        <input
-          className="input"
-          value={paper.title}
-          onChange={(e) => onChange({ title: e.target.value })}
-          onBlur={onTitleDone}
-          placeholder="Paper title"
-          aria-label="Paper title"
-          style={{ flex: '1 1 260px', minHeight: 30, fontSize: 13 }}
-        />
+        {heading}
         <span className="cg-muted" style={{ fontSize: 11 }}>
-          {context ? `${context} · ` : ''}{paper.stage} · {paper.outcome}
+          {submission.stage} · {submission.outcome}
+          {submission.createdAt && ` · added ${fmtDate(localDate(submission.createdAt))}`}
         </span>
         <button type="button" className="btn btn-ghost" onClick={onRemove} style={{ fontSize: 11 }}>
           <X size={ICON_SM} />
@@ -94,7 +108,7 @@ export function PaperEditor({
 
       <SmallLabel style={{ marginBottom: 6 }}>Stage</SmallLabel>
       <div style={{ marginBottom: 10 }}>
-        <StageBar stages={taxonomy.paperStages} current={paper.stage} onPick={(stage) => onChange({ stage })} />
+        <StageBar stages={taxonomy.paperStages} current={submission.stage} onPick={(stage) => onChange({ stage })} />
       </div>
 
       <SmallLabel style={{ marginBottom: 6 }}>Outcome</SmallLabel>
@@ -104,7 +118,7 @@ export function PaperEditor({
             key={outcome}
             type="button"
             className="cg-chip"
-            aria-pressed={paper.outcome === outcome}
+            aria-pressed={submission.outcome === outcome}
             onClick={() => onChange({ outcome })}
           >
             {outcome}
@@ -114,7 +128,7 @@ export function PaperEditor({
 
       <input
         className="input"
-        value={paper.note}
+        value={submission.note}
         onChange={(e) => onChange({ note: e.target.value })}
         placeholder="Note — reviewer scores, rebuttal plan, anything"
         aria-label="Note"

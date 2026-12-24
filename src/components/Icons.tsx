@@ -9,7 +9,6 @@
  * Everything strokes `currentColor`, so the accent-fill states invert for free.
  */
 export {
-  Save,
   ArrowLeftRight,
   Globe,
   ChevronDown,

@@ -1,4 +1,4 @@
-import type { DataIssue, Lexicon, Taxonomy, Venue } from './types';
+import type { DataIssue, Lexicon, Series, Taxonomy, Venue } from './types';
 import { ISO, utc } from './dates';
 import { effectiveDate } from './matching';
 
@@ -6,6 +6,7 @@ const url = (p: string) => `${import.meta.env.BASE_URL}${p}`.replace(/([^:])\/{2
 
 export interface LoadedData {
   venues: Venue[];
+  series: Series[];
   taxonomy: Taxonomy;
   lexicon: Lexicon;
   issues: DataIssue[];
@@ -70,11 +71,12 @@ export function checkIntegrity(venues: Venue[], taxonomy: Taxonomy): DataIssue[]
 }
 
 export async function loadData(): Promise<LoadedData> {
-  const [venueDoc, taxonomy, lexicon] = await Promise.all([
+  const [venueDoc, seriesDoc, taxonomy, lexicon] = await Promise.all([
     getJSON<{ venues: Venue[] }>('data/venues.json'),
+    getJSON<{ series: Series[] }>('data/series.json'),
     getJSON<Taxonomy>('data/taxonomy.json'),
     getJSON<Lexicon>('data/query-lexicon.json'),
   ]);
   const venues = venueDoc.venues ?? [];
-  return { venues, taxonomy, lexicon, issues: checkIntegrity(venues, taxonomy) };
+  return { venues, series: seriesDoc.series ?? [], taxonomy, lexicon, issues: checkIntegrity(venues, taxonomy) };
 }

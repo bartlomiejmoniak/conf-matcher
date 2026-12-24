@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { VenueView } from '../lib/types';
 import { fmtDate, fmtRange } from '../lib/dates';
 import { icsHref } from '../lib/ics';
+import { isFollowing } from '../lib/follows';
 import type { ViewProps } from '../views/shared';
 import {
   AcceptanceChart,
@@ -16,7 +17,7 @@ import {
   hasRankings,
   place,
 } from './Bits';
-import { ArrowLeftRight, CalendarPlus, Check, ChevronDown, ChevronUp, ExternalLink, FileText, Globe, ICON, Save } from './Icons';
+import { ArrowLeftRight, CalendarPlus, Check, ChevronDown, ChevronUp, ExternalLink, FileText, Globe, ICON, Plus } from './Icons';
 
 interface Props extends ViewProps {
   v: VenueView;
@@ -24,9 +25,10 @@ interface Props extends ViewProps {
   onExpand: () => void;
 }
 
-export default function ResultRow({ v, expanded, onExpand, data, saved, compare, toggleSaved, toggleCompare, openDetail, trackedCount }: Props) {
+export default function ResultRow({ v, expanded, onExpand, data, follows, compare, toggleFollow, toggleCompare, openDetail, trackedCount }: Props) {
   const tracked = trackedCount(v.id);
   const ics = icsHref(v);
+  const following = isFollowing(follows, { kind: 'edition', targetId: v.id });
 
   return (
     <article className="cg-row" style={{ padding: '14px 0' }}>
@@ -46,6 +48,8 @@ export default function ResultRow({ v, expanded, onExpand, data, saved, compare,
             <span className="cg-pill" style={{ fontWeight: 400 }}>{tracked} paper{tracked > 1 ? 's' : ''} tracked</span>
           )}
         </div>
+
+        <div className="cg-muted" style={{ fontSize: 12 }}>{v.fullName}</div>
 
         <div style={{ fontSize: 13 }}>
           <DeadlineLine v={v} />
@@ -67,9 +71,9 @@ export default function ResultRow({ v, expanded, onExpand, data, saved, compare,
       </div>
 
       <div className="cg-actions">
-        <button type="button" className="btn btn-secondary" onClick={() => toggleSaved(v.id)} aria-pressed={saved.includes(v.id)}>
-          {saved.includes(v.id) ? <Check size={ICON} /> : <Save size={ICON} />}
-          {saved.includes(v.id) ? 'Saved' : 'Save'}
+        <button type="button" className="btn btn-secondary" onClick={() => toggleFollow({ kind: 'edition', targetId: v.id })} aria-pressed={following}>
+          {following ? <Check size={ICON} /> : <Plus size={ICON} />}
+          {following ? 'Following' : 'Follow'}
         </button>
         <button type="button" className="btn btn-secondary" onClick={() => toggleCompare(v.id)} aria-pressed={compare.includes(v.id)}>
           {compare.includes(v.id) ? <Check size={ICON} /> : <ArrowLeftRight size={ICON} />}

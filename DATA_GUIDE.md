@@ -5,6 +5,7 @@ Everything the interface shows comes from three files in `data/`. No venue facts
 | File | What it holds | How often it changes |
 | --- | --- | --- |
 | `data/venues.json` | Every conference and workshop record. **Currently empty — this is the file to fill.** | Continuously |
+| `data/series.json` | One line per conference series: its short and full name | When a new conference is added |
 | `data/taxonomy.json` | Controlled vocabularies: topics, formats, ranking sources, paper stages | Rarely |
 | `data/query-lexicon.json` | Trigger words the plain-language search bar maps onto filters | When phrasings are missed |
 | `data/venue.schema.json` | JSON Schema for `venues.json` — validate against it before committing | Only with a schema change |
@@ -17,6 +18,10 @@ Add objects to the `venues` array. `data/venue.schema.json` carries the authorit
 ### Rules that matter more than the schema
 
 **One record per venue per year.** `ICLR 2027` and `ICLR 2028` are two records with two ids. Do not model a venue as recurring; deadlines differ every cycle and users search for a specific one.
+
+**Every record belongs to a series.** `seriesId` names an entry in `data/series.json`: `iclr` for `iclr-2027`. A conference new to the index needs its line there first, with a permanent `id`, the short `name` and the full name, which is always required. Readers follow a series to catch every future edition.
+
+**A short name can belong to several conferences.** When it does, every series using it needs a `distinguisher`, a word or two such as "information systems", and the interface shows it after the name. Validation fails until they all have one. The first conference in keeps its id but does not get the bare name.
 
 **`id` is permanent.** Format `acronym-year`, lowercase, hyphenated. A user's watchlist and their tracked paper progress are keyed on it in browser storage. Renaming an id silently orphans their work. If a venue is renamed, keep the id and change `name`.
 

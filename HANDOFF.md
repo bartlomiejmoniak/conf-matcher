@@ -57,9 +57,9 @@ Two to four venues. A shared timeline: 16 months from the start of the current m
 
 ### 4. Watchlist
 
-Saved venues, each row `92px | 1fr | auto`: countdown rail, name with a progress summary pill ("1 paper · Under review"), deadline and location lines, then Progress (n) / Calendar / Remove.
+Followed editions and series, a series shown as its current edition, each row `92px | 1fr | auto`: countdown rail, name with a progress summary pill ("1 paper · Under review"), deadline and location lines, then Progress (n) / Calendar / Remove.
 
-**Progress tracker** (expands under the row): one block per tracked paper — an editable title input, a muted stage summary, a Remove button, then a six-segment stage bar (Drafting, Submitted, Under review, Rebuttal, Decision, Camera-ready) where clicking a segment sets the stage and fills every segment up to it in accent; then an outcome pill group (Pending / Accepted / Rejected) and a free-text note input. "+ Add a paper" beneath. Stages and outcomes come from `taxonomy.json`.
+**Progress tracker** (expands under the row): one block per submission — an editable title input, a muted stage summary, a Remove button, then a six-segment stage bar (Drafting, Submitted, Under review, Rebuttal, Decision, Camera-ready) where clicking a segment sets the stage and fills every segment up to it in accent; then an outcome pill group (Pending / Accepted / Rejected) and a free-text note input. "+ Add a paper" beneath. Stages and outcomes come from `taxonomy.json`.
 
 ## Interactions
 
@@ -75,11 +75,11 @@ Saved venues, each row `92px | 1fr | auto`: countdown rail, name with a progress
 
 Component state: `view`, `detailId`, `query`, `trace`, `thinking`, `f` (the filter set), `paper`, `expanded`, `saved`, `compare`, `sort`, `theme`, `papers`, `tracker`, plus `dataState` / `dataIssues`.
 
-Persisted to `localStorage`: `cg.theme`, `cg.saved` (venue ids), `cg.paper` (the paper profile), `cg.papers` (progress, keyed by venue id → array of `{title, stage, outcome, note}`). Ids are the join key — see CLAUDE.md on why they must never be renamed.
+Persisted to `localStorage`: `cg.theme`, `cg.follows` (`{kind: series | edition, targetId}`), `cg.paper` (the paper profile), `cg.work` (`{papers, submissions}`: a submission names its paper and its venue). `cg.saved` and `cg.papers` are the older shapes, read once to convert and never written. Ids are the join key — see CLAUDE.md on why they must never be renamed.
 
-In the URL hash: topics, deadline window, before-date, tiers, formats, kind, acceptance range, sort, view, detail id.
+In the URL hash: topics, deadline window, before-date, tiers, formats, kind, acceptance range, sort, view, detail id, series id.
 
-When accounts arrive, `cg.saved` / `cg.papers` / `cg.paper` are the tables to migrate; everything else stays client-side.
+When accounts arrive, `cg.follows` / `cg.work` / `cg.paper` are the tables to migrate; everything else stays client-side.
 
 ## Design tokens
 
