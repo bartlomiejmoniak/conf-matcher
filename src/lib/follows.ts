@@ -33,15 +33,26 @@ export interface Watched {
   missing: Follow[];
 }
 
-export function watchRows(follows: Follow[], views: VenueView[]): Watched {
+/**
+ * `trackedIds` are the venues papers were sent to. A followed series moves on to its next edition
+ * when one closes, but an edition with a paper at it stays: its decision is still to come.
+ */
+export function watchRows(follows: Follow[], views: VenueView[], trackedIds: string[] = []): Watched {
   const rows = new Map<string, Watched['rows'][number]>();
   const missing: Follow[] = [];
 
   for (const f of follows) {
-    const venue = f.kind === 'edition' ? views.find((v) => v.id === f.targetId) : currentEdition(editionsOf(f.targetId, views));
-    if (!venue) missing.push(f);
-    else if (rows.has(venue.id)) rows.get(venue.id)!.via.push(f);
-    else rows.set(venue.id, { venue, via: [f] });
+    const editions = f.kind === 'series' ? editionsOf(f.targetId, views) : views.filter((v) => v.id === f.targetId);
+    const current = currentEdition(editions);
+    if (!current) {
+      missing.push(f);
+      continue;
+    }
+    for (const venue of [current, ...editions.filter((v) => v !== current && trackedIds.includes(v.id))]) {
+      const row = rows.get(venue.id);
+      if (row) row.via.push(f);
+      else rows.set(venue.id, { venue, via: [f] });
+    }
   }
   return { rows: [...rows.values()], missing };
 }

@@ -95,7 +95,7 @@ export default function App() {
   const byId = useMemo(() => new Map(views.map((v) => [v.id, v])), [views]);
 
   // ── actions shared across views ──────────────────────────────────────────
-  const watched = useMemo(() => watchRows(follows, views), [follows, views]);
+  const watched = useMemo(() => watchRows(follows, views, work.submissions.map((s) => s.venueId)), [follows, views, work.submissions]);
   const onToggleFollow = useCallback((f: Follow) => setFollows((prev) => toggleFollow(prev, f)), []);
 
   /** Compare holds two to four venues; selecting a fifth drops the oldest. */

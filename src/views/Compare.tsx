@@ -77,6 +77,7 @@ export default function Compare({ compare, byId, data, toggleCompare, openDetail
               {venues.map((v) => (
                 <th key={v.id}>
                   <button type="button" className="cg-namebtn" style={{ fontSize: 13 }} onClick={() => openDetail(v.id)}>{v.name}</button>
+                  <div className="cg-muted" style={{ fontSize: 11, fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>{v.fullName}</div>
                 </th>
               ))}
             </tr>

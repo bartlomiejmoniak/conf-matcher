@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { fmtRange } from '../lib/dates';
 import { icsHref } from '../lib/ics';
+import { isFollowing } from '../lib/follows';
 import { ClosedCycleHint, ConfidenceNote, CountdownRail, DeadlineLine, EmptyState, place } from '../components/Bits';
 import type { ViewProps } from './shared';
 import { CalendarPlus, Calculator, Globe, ICON, ListChecks, Plus, X } from '../components/Icons';
@@ -13,7 +14,7 @@ interface Props extends ViewProps {
   browse: () => void;
 }
 
-export default function Watchlist({ watched, data, work, costs, setCost, setWork, toggleFollow, openDetail, openSeries, browse }: Props) {
+export default function Watchlist({ follows, watched, data, work, costs, setCost, setWork, toggleFollow, openDetail, openSeries, browse }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [costOpen, setCostOpen] = useState<string | null>(null);
   const { rows, missing } = watched;
@@ -73,7 +74,7 @@ export default function Watchlist({ watched, data, work, costs, setCost, setWork
               <div className="cg-muted" style={{ fontSize: 12 }}>
                 {place(v.location)} · {fmtRange(v.event.start, v.event.end)}
               </div>
-              {!everyYear && <ClosedCycleHint v={v} openSeries={openSeries} />}
+              {!isFollowing(follows, { kind: 'series', targetId: v.seriesId }) && <ClosedCycleHint v={v} openSeries={openSeries} />}
             </div>
 
             <div className="cg-actions">

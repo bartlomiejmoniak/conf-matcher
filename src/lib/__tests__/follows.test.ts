@@ -39,6 +39,14 @@ describe('what the watchlist shows', () => {
     expect(watchRows([ed('x-2026'), se('x')], [view('x-2026'), view('x-2027', 40)]).rows.map((r) => r.venue.id)).toEqual(['x-2026', 'x-2027']);
   });
 
+  it('keeps an edition of a followed series that has a paper at it', () => {
+    const views = [view('x-2027'), view('x-2028', 40), view('y-2027')];
+    expect(watchRows([se('x')], views, ['x-2027', 'y-2027']).rows.map((r) => [r.venue.id, r.via])).toEqual([
+      ['x-2028', [se('x')]],
+      ['x-2027', [se('x')]],
+    ]);
+  });
+
   it('keeps a fully closed series on the list', () => {
     expect(watchRows([se('x')], [view('x-2026')]).rows[0]!.venue.id).toBe('x-2026');
   });

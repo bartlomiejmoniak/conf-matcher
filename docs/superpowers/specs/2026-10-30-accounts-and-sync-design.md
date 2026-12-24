@@ -95,7 +95,8 @@ When an edition's cycle is closed, its page and watchlist row point to the serie
 the next edition is the useful thing to follow by then.
 
 A followed series shows the edition with the next open deadline, or the most recent edition when
-none is open. If that edition is also followed on its own, the watchlist shows one row. A
+none is open. If that edition is also followed on its own, the watchlist shows one row. An
+earlier edition with a paper at it keeps its row, since its decision may still be to come. A
 submission always belongs to one edition.
 
 ## Sync

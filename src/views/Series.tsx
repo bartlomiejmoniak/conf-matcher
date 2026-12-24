@@ -56,6 +56,7 @@ export default function Series({ id, data, views, follows, toggleFollow, openDet
             <div>
               <button type="button" className="cg-namebtn" onClick={() => openDetail(v.id)}>{v.name}</button>
             </div>
+            <div className="cg-muted" style={{ fontSize: 12 }}>{v.fullName}</div>
             <div style={{ fontSize: 13 }}>
               <DeadlineLine v={v} />
               <ConfidenceNote venue={v} />

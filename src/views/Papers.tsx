@@ -115,6 +115,7 @@ export default function Papers({ work, watched, byId, data, setWork, openDetail,
                         ) : (
                           <span className="cg-muted" style={{ fontSize: 13 }}>{sub.venueId} — not in the index</span>
                         )}
+                        {v && <div className="cg-muted" style={{ fontSize: 11 }}>{v.fullName}</div>}
                         <div className="cg-muted" style={{ fontSize: 11 }}>
                           {v?.nextDeadline
                             ? `${v.nextDeadline.stage} · ${fmtDate(v.nextDeadline.effectiveDate)}`
@@ -158,7 +159,12 @@ export default function Papers({ work, watched, byId, data, setWork, openDetail,
                     key={sub.id}
                     submission={sub}
                     taxonomy={data.taxonomy}
-                    heading={<strong style={{ fontSize: 13 }}>{byId.get(sub.venueId)?.name ?? `${sub.venueId} — not in the index`}</strong>}
+                    heading={
+                      <div>
+                        <strong style={{ fontSize: 13 }}>{byId.get(sub.venueId)?.name ?? `${sub.venueId} — not in the index`}</strong>
+                        <div className="cg-muted" style={{ fontSize: 11 }}>{byId.get(sub.venueId)?.fullName}</div>
+                      </div>
+                    }
                     onChange={(patch) => setWork((prev) => updateSubmission(prev, sub.id, patch))}
                     onRemove={() => setWork((prev) => removeSubmission(prev, sub.id))}
                   />
@@ -167,7 +173,7 @@ export default function Papers({ work, watched, byId, data, setWork, openDetail,
                     only makes sense for venues already followed — hence the select. */}
                 <AddTarget
                   exclude={submissions.map((s) => s.venueId)}
-                  options={watched.rows.map(({ venue }) => ({ id: venue.id, name: venue.name }))}
+                  options={watched.rows.map(({ venue }) => ({ id: venue.id, name: `${venue.name} — ${venue.fullName}` }))}
                   onAdd={(venueId) =>
                     setWork((prev) => addSubmission(prev, venueId, data.taxonomy, paper.id))
                   }

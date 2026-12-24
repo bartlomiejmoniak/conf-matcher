@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fmtDate } from '../lib/dates';
+import { fmtDate, localDate } from '../lib/dates';
 import type { Taxonomy } from '../lib/types';
 import type { Submission } from '../lib/work';
 import { SmallLabel } from './Bits';
@@ -98,7 +98,7 @@ export function SubmissionEditor({
         {heading}
         <span className="cg-muted" style={{ fontSize: 11 }}>
           {submission.stage} · {submission.outcome}
-          {submission.createdAt && ` · added ${fmtDate(submission.createdAt.slice(0, 10))}`}
+          {submission.createdAt && ` · added ${fmtDate(localDate(submission.createdAt))}`}
         </span>
         <button type="button" className="btn btn-ghost" onClick={onRemove} style={{ fontSize: 11 }}>
           <X size={ICON_SM} />
