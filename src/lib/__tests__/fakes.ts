@@ -15,23 +15,28 @@ export function fakeStorage(seed: Record<string, unknown> = {}) {
 export function fakeServer() {
   type Row = { table: 'follows' | 'papers' | 'submissions' | 'paper_profile'; row: Record<string, unknown>; at: number };
   const rows = new Map<string, Row>();
+  const batches = new Set<string>();
   let clock = 0;
 
   const server = {
     requests: 0,
     fail: null as Error | null,
+    /** The change arrives, the answer does not. */
+    loseAnswer: false,
     /** Runs while a request is on its way back. */
     during: null as (() => void) | null,
-    async send(since: string | null, changes: Changes): Promise<Answer> {
+    async send(since: string | null, changes: Changes, batch: string | null = null): Promise<Answer> {
       server.requests += 1;
       if (server.fail) throw server.fail;
-      for (const table of ['follows', 'papers', 'submissions'] as const) {
+      const repeated = batch !== null && batches.has(batch);
+      if (batch) batches.add(batch);
+      for (const table of repeated ? [] : (['follows', 'papers', 'submissions'] as const)) {
         for (const row of changes[table] ?? []) {
           const r = row as unknown as Record<string, unknown>;
           rows.set(`${table}/${r.kind ?? ''}/${r.id ?? r.target_id}`, { table, row: { deleted: false, ...r }, at: ++clock });
         }
       }
-      if (changes.paper_profile) rows.set('profile', { table: 'paper_profile', row: { ...changes.paper_profile }, at: ++clock });
+      if (changes.paper_profile && !repeated) rows.set('profile', { table: 'paper_profile', row: { ...changes.paper_profile }, at: ++clock });
       const cursor = String(clock);
       const pick = (table: Row['table']) =>
         [...rows.values()].filter((r) => r.table === table && (since === null ? !r.row.deleted : r.at > +since)).map((r) => r.row);
@@ -44,6 +49,7 @@ export function fakeServer() {
         paper_profile: pick('paper_profile')[0] ?? null,
       } as unknown as Answer;
       await Promise.resolve();
+      if (server.loseAnswer) throw new Error('timeout');
       server.during?.();
       server.during = null;
       return answer;

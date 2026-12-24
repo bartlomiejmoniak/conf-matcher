@@ -2,8 +2,14 @@ import { asFollows } from './follows';
 import { asPapers } from './papers';
 import { asProfile, asSaved, KEYS, read, write } from './storage';
 import type { PaperProfile } from './types';
-import { applyRows, changedKeys, combine, EMPTY_DATA, type Answer, type UserData } from './userData';
-import { asWork } from './work';
+import { applyRows, changedKeys, combine, EMPTY_DATA, titlesToReturn, type Answer, type UserData } from './userData';
+import { asWork, newId } from './work';
+
+/** The part of the queue one request carries. */
+export interface Batch {
+  id: string;
+  rows: Record<string, number>;
+}
 
 /** Present once this device has met an account, and until sign-out. */
 export interface SyncState {
@@ -11,6 +17,8 @@ export interface SyncState {
   cursor: string;
   /** Rows the server has yet to hear about. The number tells a later edit of a row from the one sent. */
   queue: Record<string, number>;
+  /** Sent, but not answered. It may have arrived, so it goes again under the same id. */
+  sending: Batch | null;
   /** The paper profile this device had before the account's replaced it, until the reader chooses. */
   deviceProfile: PaperProfile | null;
 }
@@ -28,8 +36,10 @@ export interface UserStore {
   edit(fn: (data: UserData) => UserData): void;
   /** Join this device's data with the account's, given in full. */
   adopt(userId: string, account: Answer): void;
-  /** Take in the server's answer. `sent` is the part of the queue the request carried. */
-  receive(userId: string, answer: Answer, sent: Record<string, number>): void;
+  /** The next request's share of `due`, the unanswered one first. Null when nothing is due. */
+  prepare(due: Record<string, number>, limit: number): Batch | null;
+  /** Take in the server's answer to a request that carried `batch`. */
+  receive(userId: string, answer: Answer, batch: Batch | null): void;
   /** Settle the paper profile question, for the device's or the account's. */
   chooseProfile(device: boolean): void;
   /** Take the user's data off this device. */
@@ -43,7 +53,8 @@ const OWN_KEYS = [KEYS.follows, KEYS.work, KEYS.paper, KEYS.sync];
 function asSync(raw: unknown): SyncState | null {
   const s = raw as Partial<SyncState> | null | undefined;
   if (typeof s?.userId !== 'string' || typeof s.cursor !== 'string' || typeof s.queue !== 'object' || s.queue === null) return null;
-  return { userId: s.userId, cursor: s.cursor, queue: s.queue, deviceProfile: s.deviceProfile ? asProfile(s.deviceProfile) : null };
+  const sending = typeof s.sending?.id === 'string' && typeof s.sending.rows === 'object' && s.sending.rows ? s.sending : null;
+  return { userId: s.userId, cursor: s.cursor, queue: s.queue, sending, deviceProfile: s.deviceProfile ? asProfile(s.deviceProfile) : null };
 }
 
 const stored = (): string => {
@@ -116,13 +127,30 @@ export function createUserStore(): UserStore {
       refresh();
       const account = applyRows(EMPTY_DATA, { ...answer, full: true }, new Set());
       const both = combine(data, account);
-      save(both.data, { userId, cursor: answer.cursor, queue: enqueue({}, changedKeys(account, both.data)), deviceProfile: both.deviceProfile });
+      save(both.data, { userId, cursor: answer.cursor, queue: enqueue({}, changedKeys(account, both.data)), sending: null, deviceProfile: both.deviceProfile });
     },
-    receive(userId, answer, sent) {
+    prepare(due, limit) {
+      if (!sync || sync.sending) return sync && sync.sending;
+      const rows = Object.fromEntries(Object.entries(sync.queue).filter(([k, n]) => due[k] === n).slice(0, limit));
+      if (Object.keys(rows).length === 0) return null;
+      // Written down before it leaves, or a page that dies would not know it was ever sent.
+      sync = { ...sync, sending: { id: newId(), rows } };
+      write(KEYS.sync, sync);
+      seen = stored();
+      return sync.sending;
+    },
+    receive(userId, answer, batch) {
       refresh();
       if (sync?.userId !== userId) return;
-      const queue = Object.fromEntries(Object.entries(sync.queue).filter(([k, n]) => sent[k] !== n));
-      save(applyRows(data, answer, new Set(Object.keys(queue))), { ...sync, cursor: answer.cursor, queue });
+      const queue = Object.fromEntries(Object.entries(sync.queue).filter(([k, n]) => batch?.rows[k] !== n));
+      const next = applyRows(data, answer, new Set(Object.keys(queue)));
+      const titles = titlesToReturn(next, answer).filter((k) => !(k in queue));
+      save(next, {
+        ...sync,
+        cursor: answer.cursor,
+        queue: titles.length ? enqueue(queue, titles) : queue,
+        sending: sync.sending?.id === batch?.id ? null : sync.sending,
+      });
     },
     chooseProfile(device) {
       refresh();
@@ -133,8 +161,8 @@ export function createUserStore(): UserStore {
     },
     clear() {
       try {
-        // The older copies too, or the next load would convert them all over again.
-        [...OWN_KEYS, KEYS.saved, KEYS.papers].forEach((k) => localStorage.removeItem(k));
+        // The older copies too, and first: whoever finds them alone converts them all over again.
+        [KEYS.saved, KEYS.papers, ...OWN_KEYS].forEach((k) => localStorage.removeItem(k));
       } catch {
         /* storage unavailable, so nothing was kept */
       }

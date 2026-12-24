@@ -111,6 +111,8 @@ someone is signed in and does nothing otherwise.
   minutes ago. A "Sync now" button in the header, beside the sync state, forces it.
 - **Nothing is lost by waiting:** a change stays queued in the browser until the server confirms it,
   and a row with a queued change keeps the local version.
+- **Nothing is applied twice:** each request carries an id the server remembers. One whose answer was
+  lost is sent again under the same id, so it cannot undo what another device did in between.
 - **The cost:** two devices open side by side can differ for up to 15 minutes.
 - **The load:** about 5 small requests per visit, so 10,000 daily users come to 50,000 a day, under
   one a second on average. Venue data never touches this path; it stays static files.

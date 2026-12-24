@@ -52,10 +52,10 @@ describe('the user data store', () => {
     store.edit(follow('iclr'));
     const sent = { ...store.sync()!.queue };
     store.edit(follow('iclr')); // changed their mind mid-request
-    store.receive('ann', answer({ follows: [{ kind: 'series', target_id: 'iclr', deleted: false }] }), sent);
+    store.receive('ann', answer({ follows: [{ kind: 'series', target_id: 'iclr', deleted: false }] }), { id: 'x', rows: sent });
     expect(store.get().follows).toEqual([]);
     expect(Object.keys(store.sync()!.queue)).toEqual(['follow:series:iclr']);
-    store.receive('ann', answer({ cursor: '2' }), { ...store.sync()!.queue });
+    store.receive('ann', answer({ cursor: '2' }), { id: 'y', rows: { ...store.sync()!.queue } });
     expect(store.sync()).toMatchObject({ cursor: '2', queue: {} });
   });
 
@@ -64,10 +64,20 @@ describe('the user data store', () => {
     const late = answer({ follows: [{ kind: 'series', target_id: 'iclr', deleted: false }] });
     store.adopt('ann', answer());
     store.clear();
-    store.receive('ann', late, {});
+    store.receive('ann', late, { id: 'x', rows: {} });
     store.adopt('bob', answer());
-    store.receive('ann', late, {});
+    store.receive('ann', late, { id: 'x', rows: {} });
     expect(store.get().follows).toEqual([]);
+  });
+
+  it('gives the account back a title it had lost', () => {
+    const store = createUserStore();
+    store.edit((d) => ({ ...d, work: { papers: [{ id: 'p', title: 'Graph' }], submissions: [] } }));
+    store.adopt('ann', answer());
+    store.receive('ann', answer(), { id: 'x', rows: { ...store.sync()!.queue } });
+    store.receive('ann', answer({ papers: [{ id: 'p', title: '' }] }), { id: 'y', rows: {} });
+    expect(store.get().work.papers).toEqual([{ id: 'p', title: 'Graph' }]);
+    expect(Object.keys(store.sync()!.queue)).toEqual(['paper:p']);
   });
 
   it('sees what another tab did before changing anything', () => {
@@ -89,6 +99,16 @@ describe('the user data store', () => {
     store.clear();
     expect([...storage.items.keys()]).toEqual(['cg.theme']);
     expect(createUserStore().get()).toEqual(EMPTY_DATA);
+  });
+
+  it('does not let another tab convert the older copies again halfway through', () => {
+    use({ 'cg.papers': { 'a-2026': [{ title: 'X', stage: '', outcome: '', note: '' }] } });
+    const [one, two] = [createUserStore(), createUserStore()];
+    one.adopt('ann', answer());
+    const remove = storage.removeItem;
+    storage.removeItem = (k) => { remove(k); two.refresh(); }; // the other tab hears of each key in turn
+    one.clear();
+    expect(two.get()).toEqual(EMPTY_DATA);
   });
 
   it('works without storage', () => {

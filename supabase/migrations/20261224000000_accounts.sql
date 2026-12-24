@@ -51,6 +51,15 @@ create table public.paper_profile (
   updated_at timestamptz not null default clock_timestamp()
 );
 
+-- Requests already carried out. One whose answer was lost is sent again, possibly days later, and
+-- must not undo what another device did in between.
+create table public.batches (
+  user_id uuid not null references auth.users on delete cascade,
+  id text not null check (length(id) between 1 and 200),
+  at timestamptz not null default clock_timestamp(),
+  primary key (user_id, id)
+);
+
 -- ── Access ──────────────────────────────────────────────────────────────────────────────────
 
 alter table public.profiles enable row level security;
@@ -58,17 +67,19 @@ alter table public.follows enable row level security;
 alter table public.papers enable row level security;
 alter table public.submissions enable row level security;
 alter table public.paper_profile enable row level security;
+alter table public.batches enable row level security;
 
 create policy own on public.profiles for select to authenticated using (id = (select auth.uid()));
 create policy own on public.follows to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy own on public.papers to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy own on public.submissions to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 create policy own on public.paper_profile to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy own on public.batches to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
 -- Supabase may grant new tables to both roles by default, so start from nothing.
-revoke all on public.profiles, public.follows, public.papers, public.submissions, public.paper_profile from public, anon, authenticated;
+revoke all on public.profiles, public.follows, public.papers, public.submissions, public.paper_profile, public.batches from public, anon, authenticated;
 grant select on public.profiles to authenticated;
-grant select, insert, update, delete on public.follows, public.papers, public.submissions, public.paper_profile to authenticated;
+grant select, insert, update, delete on public.follows, public.papers, public.submissions, public.paper_profile, public.batches to authenticated;
 
 -- ── Bookkeeping ─────────────────────────────────────────────────────────────────────────────
 
@@ -83,6 +94,23 @@ create trigger stamp before insert or update on public.follows for each row exec
 create trigger stamp before insert or update on public.papers for each row execute function public.stamp();
 create trigger stamp before insert or update on public.submissions for each row execute function public.stamp();
 create trigger stamp before insert or update on public.paper_profile for each row execute function public.stamp();
+
+/* Everyone shares one small database, so no account may fill it. */
+create function public.limit_rows() returns trigger language plpgsql set search_path = '' as $$
+declare
+  held bigint;
+begin
+  execute format('select count(*) from public.%I where user_id = auth.uid()', tg_table_name) into held;
+  if held > 5000 then
+    raise exception 'more than 5000 rows for one user' using errcode = '54000';
+  end if;
+  return null;
+end $$;
+
+create trigger limit_rows after insert on public.follows for each statement execute function public.limit_rows();
+create trigger limit_rows after insert on public.papers for each statement execute function public.limit_rows();
+create trigger limit_rows after insert on public.submissions for each statement execute function public.limit_rows();
+create trigger limit_rows after insert on public.batches for each statement execute function public.limit_rows();
 
 /* Login providers name the same thing differently. The email is never used as a name. */
 create function public.create_profile() returns trigger language plpgsql security definer set search_path = '' as $$
@@ -112,8 +140,9 @@ $$;
  * turns, and rows are stamped during a turn, so no row can appear behind a cursor already given out.
  * The last change to arrive wins. Deletions are marks for 90 days, so other devices learn of them;
  * a cursor older than that gets everything (`full`), and the device drops what is not listed.
+ * A `batch` id seen before means the changes are already in, and only the answer was lost.
  */
-create function public.sync(since timestamptz, changes jsonb default '{}') returns jsonb
+create function public.sync(since timestamptz, changes jsonb default '{}', batch text default null) returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare
   me uuid := auth.uid();
@@ -130,6 +159,16 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended(me::text, 0));
 
+  if batch is not null then
+    insert into public.batches (user_id, id) values (me, batch) on conflict do nothing;
+    if not found then
+      changes := '{}';
+    end if;
+    delete from public.batches where user_id = me and at < greatest(
+      now() - interval '90 days',
+      (select b.at from public.batches b where b.user_id = me order by b.at desc offset 1000 limit 1));
+  end if;
+
   insert into public.follows (user_id, kind, target_id)
   select me, c.kind, c.target_id
   from jsonb_to_recordset(changes->'follows') as c(kind text, target_id text, deleted boolean)
@@ -144,7 +183,8 @@ begin
   select me, c.id, left(coalesce(c.title, ''), 500)
   from jsonb_to_recordset(changes->'papers') as c(id text, title text, deleted boolean)
   where c.deleted is not true
-  on conflict (user_id, id) do update set title = excluded.title, deleted_at = null;
+  -- Blank is what a device shows while it does not know the title, so it never replaces one.
+  on conflict (user_id, id) do update set title = coalesce(nullif(excluded.title, ''), papers.title), deleted_at = null;
 
   -- A submission needs its paper: revive one deleted elsewhere, and stand in for one not yet sent.
   insert into public.papers (user_id, id, title)
@@ -190,13 +230,6 @@ begin
   delete from public.papers p where user_id = me and deleted_at < now() - interval '90 days'
     and not exists (select from public.submissions s where s.user_id = me and s.paper_id = p.id);
 
-  if greatest(
-    (select count(*) from public.follows where user_id = me),
-    (select count(*) from public.papers where user_id = me),
-    (select count(*) from public.submissions where user_id = me)) > 5000 then
-    raise exception 'more than 5000 rows for one user' using errcode = '54000';
-  end if;
-
   select jsonb_build_object(
     'full', everything,
     'follows', (select coalesce(jsonb_agg(jsonb_build_object(
@@ -215,5 +248,5 @@ begin
   return answer;
 end $$;
 
-revoke all on function public.stamp(), public.create_profile(), public.delete_account(), public.sync(timestamptz, jsonb) from public, anon, authenticated;
-grant execute on function public.delete_account(), public.sync(timestamptz, jsonb) to authenticated;
+revoke all on function public.stamp(), public.limit_rows(), public.create_profile(), public.delete_account(), public.sync(timestamptz, jsonb, text) from public, anon, authenticated;
+grant execute on function public.delete_account(), public.sync(timestamptz, jsonb, text) to authenticated;

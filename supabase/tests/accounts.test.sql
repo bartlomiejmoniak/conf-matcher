@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(43);
+select plan(49);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-00000000000a', 'ann@example.test', '{"full_name": "Ann"}'),
@@ -101,6 +101,22 @@ select is(
   length(sync(null, jsonb_build_object('submissions', jsonb_build_array(jsonb_build_object(
     'id', 's4', 'paper_id', 'p', 'venue_id', 'v', 'note', repeat('x', 10001)))))#>>'{submissions,2,note}'),
   10000, 'an oversized note is cut, not refused');
+
+-- A request whose answer got lost is sent again. By then another device may have moved on.
+select sync(null, '{"papers": [{"id": "p", "title": "Laptop"}]}', 'batch-1');
+select sync(null, '{"papers": [{"id": "p", "title": "Phone"}]}', 'batch-2');
+select is((select x->>'title' from jsonb_array_elements(sync(null, '{"papers": [{"id": "p", "title": "Laptop"}]}', 'batch-1')->'papers') x where x->>'id' = 'p'), 'Phone', 'a repeated request changes nothing, but is answered');
+select is((select title from papers where id = 'p'), 'Phone', 'and the later edit stands');
+select sync(null, '{"papers": [{"id": "p", "title": ""}]}');
+select is((select title from papers where id = 'p'), 'Phone', 'a blank title never replaces a real one');
+select pg_temp.sign_in('b');
+select is_empty('select * from batches', 'no request history of another user');
+select sync(null, '{"papers": [{"id": "p", "title": "Bob again"}]}', 'batch-1');
+select is((select title from papers), 'Bob again', 'another user''s request ids do not count');
+select throws_ok(
+  $$insert into follows (user_id, kind, target_id) select auth.uid(), 'series', n::text from generate_series(1, 5001) n$$,
+  '54000', null, 'the row limit holds outside sync too');
+select pg_temp.sign_in('a');
 
 select throws_ok(
   $$select sync(null, jsonb_build_object('papers', (select jsonb_agg(jsonb_build_object('id', n, 'title', '')) from generate_series(1, 1001) n)))$$,

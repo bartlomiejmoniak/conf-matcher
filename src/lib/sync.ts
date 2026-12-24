@@ -14,7 +14,10 @@ const PER_REQUEST = 1000;
 
 interface Options {
   store: UserStore;
-  send: (since: string | null, changes: Changes) => Promise<Answer>;
+  /** Sends as `who` or not at all. The request must leave before anything is awaited: the page may be closing. */
+  send: (who: string, since: string | null, changes: Changes, batch: string | null) => Promise<Answer>;
+  /** Whether `who` is still the one signed in, by what all tabs share rather than what this one remembers. */
+  isCurrent: (who: string) => Promise<boolean>;
   /** Tabs share one queue, so only one may be sending it. */
   exclusively?: (task: () => Promise<void>) => Promise<void>;
 }
@@ -27,7 +30,7 @@ async function acrossTabs(task: () => Promise<void>): Promise<void> {
 export type Sync = ReturnType<typeof createSync>;
 
 /** Keeps the store and the account in step with as few requests as it can. Browser events are wired up by the caller. */
-export function createSync({ store, send, exclusively = acrossTabs }: Options) {
+export function createSync({ store, send, isCurrent, exclusively = acrossTabs }: Options) {
   let user: string | null = null;
   let running: Promise<void> | null = null;
   let problem: 'offline' | 'failed' | null = null;
@@ -48,34 +51,44 @@ export function createSync({ store, send, exclusively = acrossTabs }: Options) {
   });
 
   async function exchange(who: string): Promise<void> {
+    if (user !== who) return;
     store.refresh();
-    // Signed in over someone else's leftovers, after a session ran out. They are not this user's.
-    if (store.sync() && store.sync()!.userId !== who) store.clear();
 
-    if (!store.sync()) {
-      const account = await send(null, {});
-      if (user !== who) return;
-      store.adopt(who, account);
-      if (!isWaiting()) return;
+    if (store.sync()?.userId !== who) {
+      // The device holds nobody's data, or someone else's. If this tab merely missed a sign-out or
+      // another sign-in, that data is not its to touch. Otherwise it is left from an expired session.
+      if (!(await isCurrent(who))) {
+        if (user === who) user = null;
+        return;
+      }
+      store.refresh();
+      if (store.sync() && store.sync()!.userId !== who) store.clear();
+      if (!store.sync()) {
+        const account = await send(who, null, {}, null);
+        if (user !== who) return;
+        store.adopt(who, account);
+        if (!isWaiting()) return;
+      }
     }
 
     // What is waiting now. Anything edited from here on gets its own turn.
-    const keys = Object.keys(store.sync()!.queue);
+    const due = store.sync()!.queue;
+    const remains = (): boolean => Object.entries(store.sync()?.queue ?? {}).some(([k, n]) => due[k] === n);
     do {
-      const { cursor, queue: current } = store.sync()!;
-      const batch = Object.fromEntries(keys.splice(0, PER_REQUEST).filter((k) => k in current).map((k) => [k, current[k]!]));
-      const answer = await send(cursor, changesFor(store.get(), Object.keys(batch)));
+      const batch = store.prepare(due, PER_REQUEST);
+      const answer = await send(who, store.sync()!.cursor, batch ? changesFor(store.get(), Object.keys(batch.rows)) : {}, batch?.id ?? null);
       if (user !== who) return;
       store.receive(who, answer, batch);
-    } while (keys.length && store.sync()?.userId === who);
+    } while (store.sync()?.userId === who && remains());
   }
 
-  function run(): Promise<void> {
+  /** `closing` skips the queue between tabs: waiting for a turn could outlast the page, and a batch sent twice counts once. */
+  function run(closing = false): Promise<void> {
     if (!user) return Promise.resolve();
     if (running) return running;
     const who = user;
     clearTimeout(timer);
-    running = exclusively(() => exchange(who))
+    running = (closing ? exchange(who) : exclusively(() => exchange(who)))
       .then(
         () => { problem = null; checkedAt = Date.now(); },
         (e: unknown) => { problem = e instanceof Offline ? 'offline' : 'failed'; }
@@ -101,8 +114,8 @@ export function createSync({ store, send, exclusively = acrossTabs }: Options) {
       clearTimeout(timer);
       notify();
     },
-    syncNow: run,
-    hidden(): void { if (isWaiting()) void run(); },
+    syncNow: () => run(),
+    hidden(): void { if (isWaiting()) void run(true); },
     visible(): void { if (Date.now() - checkedAt > BETWEEN_CHECKS) void run(); },
     online(): void { if (problem || isWaiting()) void run(); },
     status(): SyncStatus {

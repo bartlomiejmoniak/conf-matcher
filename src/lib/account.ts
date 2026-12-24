@@ -1,4 +1,4 @@
-import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { Session, SupabaseClient, User } from '@supabase/supabase-js';
 import { Offline } from './sync';
 import type { Answer, Changes } from './userData';
 
@@ -39,7 +39,7 @@ export function displayName(meta: Record<string, unknown>): string {
 
 const SESSION = 'cg.auth';
 const PATIENCE = 20_000;
-/** Browsers cap what a closing page may still send. */
+/** Browsers cap what a closing page may still send, in bytes. */
 const KEEPALIVE_LIMIT = 60_000;
 
 /** `away` has a saved session that could not be confirmed, which is what being offline looks like. */
@@ -53,12 +53,7 @@ export async function connect(config: AccountConfig, onPresence: (p: Presence) =
     // PKCE returns in the query string. The other flow uses the hash, which holds the app's own state.
     auth: { flowType: 'pkce', storageKey: SESSION },
     global: {
-      fetch: (input, init) =>
-        fetch(input, {
-          ...init,
-          signal: init?.signal ?? AbortSignal.timeout(PATIENCE),
-          keepalive: document.hidden && String(init?.body ?? '').length < KEEPALIVE_LIMIT,
-        }),
+      fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(PATIENCE) }),
     },
   });
 
@@ -67,6 +62,9 @@ export async function connect(config: AccountConfig, onPresence: (p: Presence) =
     name: displayName(u.user_metadata),
     providers: (u.app_metadata.providers as string[] | undefined) ?? [],
   });
+
+  /** At hand, so a closing page can send without waiting for the client to look it up. */
+  let held: Session | null = null;
 
   const hasSession = (): boolean => {
     try {
@@ -82,6 +80,7 @@ export async function connect(config: AccountConfig, onPresence: (p: Presence) =
   // Calling the client from inside this callback would deadlock it, hence the timeout.
   client.auth.onAuthStateChange((_event, session) => {
     clearTimeout(slow);
+    held = session;
     setTimeout(() => onPresence(session ? { user: describe(session.user) } : hasSession() ? 'away' : 'out'), 0);
   });
 
@@ -117,11 +116,30 @@ export async function connect(config: AccountConfig, onPresence: (p: Presence) =
       if (data.session) onPresence({ user: describe(data.session.user) });
     },
 
-    async send(since: string | null, changes: Changes): Promise<Answer> {
-      const { data, error, status } = await client.rpc('sync', { since, changes });
-      // 0 is no answer at all; a paused or restarting project answers with a 5xx.
-      if (error) throw status === 0 || status >= 500 ? new Offline(error.message) : new Error(error.message);
-      return data as Answer;
+    async isCurrent(who: string): Promise<boolean> {
+      const { data } = await client.auth.getSession();
+      return data.session?.user.id === who;
+    },
+
+    /** The `sync` database function, called directly so that nothing comes between a closing page and its request. */
+    async send(who: string, since: string | null, changes: Changes, batch: string | null): Promise<Answer> {
+      const fresh = held && (held.expires_at ?? 0) * 1000 > Date.now() + 10_000;
+      const session = fresh ? held : (await client.auth.getSession()).data.session;
+      if (!session) throw new Offline();
+      if (session.user.id !== who) throw new Error('someone else is signed in');
+
+      const body = JSON.stringify({ since, changes, batch });
+      const response = await fetch(`${config.url.replace(/\/$/, '')}/rest/v1/rpc/sync`, {
+        method: 'POST',
+        headers: { apikey: config.key, authorization: `Bearer ${session.access_token}`, 'content-type': 'application/json' },
+        body,
+        keepalive: document.hidden && new TextEncoder().encode(body).length < KEEPALIVE_LIMIT,
+        signal: AbortSignal.timeout(PATIENCE),
+      }).catch((e: unknown) => { throw new Offline(String(e)); });
+      // A paused or restarting project answers with a 5xx.
+      if (response.status >= 500) throw new Offline();
+      if (!response.ok) throw new Error(await response.text());
+      return (await response.json()) as Answer;
     },
 
     async deleteAccount(): Promise<void> {

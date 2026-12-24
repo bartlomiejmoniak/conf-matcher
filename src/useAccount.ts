@@ -31,7 +31,12 @@ export function useAccount(store: UserStore): AccountState | null {
   const account = useRef<Account | null>(null);
 
   const sync = useMemo(
-    () => createSync({ store, send: (since, changes) => (account.current ? account.current.send(since, changes) : Promise.reject(new Offline())) }),
+    () =>
+      createSync({
+        store,
+        send: (...request) => (account.current ? account.current.send(...request) : Promise.reject(new Offline())),
+        isCurrent: async (who) => (await account.current?.isCurrent(who)) ?? false,
+      }),
     [store]
   );
 
@@ -58,20 +63,25 @@ export function useAccount(store: UserStore): AccountState | null {
     const onVisibility = () => (document.hidden ? sync.hidden() : sync.visible());
     const onOnline = () => (userId ? sync.online() : void account.current?.recover().catch(() => undefined));
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', sync.hidden);
     window.addEventListener('online', onOnline);
     return () => {
       live = false;
       sync.stop();
       unsubscribe();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', sync.hidden);
       window.removeEventListener('online', onOnline);
     };
   }, [sync]);
 
   if (!config) return null;
+  const user = typeof presence === 'object' ? presence.user : null;
 
   const leave = async () => {
     sync.stop();
+    // First, in case the page closes while the server is told; and again, for anything another tab put back.
+    store.clear();
     await account.current?.signOut();
     store.clear();
   };
@@ -79,7 +89,7 @@ export function useAccount(store: UserStore): AccountState | null {
   return {
     providers: config.providers,
     presence,
-    user: typeof presence === 'object' ? presence.user : null,
+    user,
     status,
     problem,
     async signIn(provider) {
@@ -102,8 +112,7 @@ export function useAccount(store: UserStore): AccountState | null {
     },
     async download() {
       await sync.syncNow();
-      const { cursor: _cursor, full: _full, ...rows } = await account.current!.send(null, {});
-      const user = typeof presence === 'object' ? presence.user : null;
+      const { cursor: _cursor, full: _full, ...rows } = await account.current!.send(user!.id, null, {}, null);
       const file = new Blob([JSON.stringify({ account: user, ...rows }, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(file);

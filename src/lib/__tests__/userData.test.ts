@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyRows, changedKeys, changesFor, combine, EMPTY_DATA, type Answer, type UserData } from '../userData';
+import { applyRows, changedKeys, changesFor, combine, EMPTY_DATA, NOTE_LIMIT, type Answer, type UserData } from '../userData';
 import type { Submission } from '../work';
 
 const sub = (id: string, paperId: string, over: Partial<Submission> = {}): Submission => ({
@@ -72,6 +72,18 @@ describe('applying what the server says', () => {
   it('drops rows a full answer does not list, except those waiting', () => {
     const local = data({ follows: [{ kind: 'series', targetId: 'old' }, { kind: 'series', targetId: 'new' }] });
     expect(applyRows(local, answer({ full: true }), new Set(['follow:series:new'])).follows).toEqual([{ kind: 'series', targetId: 'new' }]);
+  });
+
+  it('does not let a blank title replace a real one', () => {
+    expect(applyRows(base, answer({ papers: [{ id: 'p', title: '' }] }), new Set()).work.papers[0]!.title).toBe('Graph');
+  });
+
+  it('keeps the rest of a note the account could only hold part of', () => {
+    const long = 'x'.repeat(NOTE_LIMIT + 5);
+    const local = data({ work: { ...base.work, submissions: [sub('s', 'p', { note: long })] } });
+    const told = (note: string) => applyRows(local, answer({ submissions: [row('s', 'p', { note })] }), new Set()).work.submissions[0]!.note;
+    expect(told(long.slice(0, NOTE_LIMIT))).toBe(long);
+    expect(told('shorter now')).toBe('shorter now');
   });
 
   it('never shows a submission without its paper', () => {

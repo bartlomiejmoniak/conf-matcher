@@ -8,8 +8,8 @@ const PROVIDER_NAMES: Record<string, string> = { github: 'GitHub', google: 'Goog
 
 interface Props {
   account: AccountState;
-  /** Changes from a session that ran out, still on this device. */
-  unsent: number;
+  /** Changes from a session that ran out, still on this device. Null when it holds no account's data. */
+  unsent: number | null;
 }
 
 /** Sign-in while signed out, the account itself once signed in. */
@@ -24,7 +24,14 @@ export default function Account({ account, unsent }: Props) {
 function SignedOut({ account, unsent }: Props) {
   const { presence, providers, problem } = account;
   if (presence === 'loading') return <p className="cg-muted cg-pulse">Checking whether you are signed in…</p>;
-  if (presence === 'away') return <p>You are offline. Changes are saved on this device and will be sent when you reconnect.</p>;
+  if (presence === 'away') {
+    return (
+      <>
+        <p>You are offline. Changes are saved on this device and will be sent when you reconnect.</p>
+        <Forget account={account} unsent={unsent ?? 0} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -33,7 +40,7 @@ function SignedOut({ account, unsent }: Props) {
         Signing in is optional. It keeps the conferences you follow, your papers with their submissions, and your paper
         profile the same on every device. Your theme and cost estimates stay on this one.
       </p>
-      {unsent > 0 && (
+      {!!unsent && (
         <p style={{ fontSize: 14, lineHeight: 1.65 }}>
           Your last session ended with {unsent} {unsent === 1 ? 'change' : 'changes'} not sent. Sign in to the same
           account to send {unsent === 1 ? 'it' : 'them'}; another account replaces what is on this device.
@@ -47,7 +54,21 @@ function SignedOut({ account, unsent }: Props) {
           {providers.map((p) => <SignInWith key={p} provider={p} account={account} />)}
         </div>
       )}
+      {unsent !== null && <Forget account={account} unsent={unsent} />}
     </>
+  );
+}
+
+/** On a shared computer, the last person's work must be removable without their login. */
+function Forget({ account, unsent }: { account: AccountState; unsent: number }) {
+  return (
+    <Section title="This device">
+      <p>
+        This browser still holds the follows and papers of the last account used here.
+        {unsent > 0 && ` Removing them loses ${unsent} ${unsent === 1 ? 'change' : 'changes'} not sent yet.`}
+      </p>
+      <button type="button" className="btn btn-secondary" onClick={() => void account.signOut(true)}>Remove them from this device</button>
+    </Section>
   );
 }
 

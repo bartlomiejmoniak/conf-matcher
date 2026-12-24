@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { fmtDate, localDate } from '../lib/dates';
 import type { Taxonomy } from '../lib/types';
+import { NOTE_LIMIT, TITLE_LIMIT } from '../lib/userData';
 import type { Submission } from '../lib/work';
 import { SmallLabel } from './Bits';
 import { ICON_SM, X } from './Icons';
@@ -68,6 +69,7 @@ export function PaperTitle({
     <input
       className="input"
       value={title}
+      maxLength={TITLE_LIMIT}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onDone}
       placeholder="Paper title"
@@ -129,11 +131,17 @@ export function SubmissionEditor({
       <input
         className="input"
         value={submission.note}
+        maxLength={NOTE_LIMIT}
         onChange={(e) => onChange({ note: e.target.value })}
         placeholder="Note — reviewer scores, rebuttal plan, anything"
         aria-label="Note"
         style={{ minHeight: 30, fontSize: 12 }}
       />
+      {submission.note.length > NOTE_LIMIT && (
+        <p className="cg-muted" style={{ fontSize: 11, margin: '6px 0 0' }}>
+          An account holds the first {NOTE_LIMIT.toLocaleString('en')} characters of a note. The rest of this one stays on this device.
+        </p>
+      )}
     </div>
   );
 }

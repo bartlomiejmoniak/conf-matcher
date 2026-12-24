@@ -278,7 +278,7 @@ export default function App() {
         {url.view === 'compare' && <Compare {...shared} browse={nav('browse')} />}
         {url.view === 'watchlist' && <Watchlist {...shared} setWork={setWork} browse={nav('browse')} />}
         {url.view === 'account' && (account
-          ? <Account account={account} unsent={Object.keys(syncState?.queue ?? {}).length} />
+          ? <Account account={account} unsent={syncState && Object.keys(syncState.queue).length} />
           : <EmptyState kicker="No accounts" title="This copy has no sign-in."><p>Everything you follow is kept in this browser.</p></EmptyState>)}
         {url.view === 'papers' && <Papers {...shared} setWork={setWork} browse={nav('browse')} />}
       </div>
