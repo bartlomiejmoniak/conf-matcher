@@ -61,7 +61,7 @@ src/views/              Browse · Detail · Series · Compare · Watchlist · Pa
 _ds/modernist-*/        the Modernist design system — every colour and space comes from here
 supabase/               the accounts database: migrations, and tests of its access rules
 scripts/                validate.mjs, build-venues.mjs
-docs/                   DEPLOYMENT.md, SCHEMA_CHANGES.md, the original design prototype
+docs/                   DEPLOYMENT.md, SECURITY.md, SCHEMA_CHANGES.md, the original design prototype
 ```
 
 ## How it works

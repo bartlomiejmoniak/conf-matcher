@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayName, parseConfig } from '../account';
+import { displayName, loginProblem, parseConfig } from '../account';
 
 const url = 'https://abc.supabase.co';
 
@@ -30,4 +30,11 @@ it('names a user the way the database does, never by email', () => {
   expect(displayName({ full_name: 'Ann', user_name: 'ann1' })).toBe('Ann');
   expect(displayName({ full_name: '', user_name: 'ann1' })).toBe('ann1');
   expect(displayName({ email: 'ann@example.test' })).toBe('Account');
+});
+
+it('never repeats what the address says about a failed login', () => {
+  const said = (q: string) => loginProblem([new URLSearchParams(q)]);
+  expect(said('view=papers')).toBeNull();
+  expect(said('error=access_denied&error_description=Call+0800+now')).toBe('Access was not allowed.');
+  expect(said('error=x&error_description=Call+0800+now')).not.toContain('0800');
 });

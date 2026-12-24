@@ -42,6 +42,13 @@ const PATIENCE = 20_000;
 /** Browsers cap what a closing page may still send, in bytes. */
 const KEEPALIVE_LIMIT = 60_000;
 
+/** What went wrong with a login, in our words: the page's address carries the provider's, and anyone can write a link. */
+export function loginProblem(params: URLSearchParams[]): string | null {
+  const codes = params.flatMap((p) => p.getAll('error'));
+  if (codes.length === 0) return null;
+  return codes.includes('access_denied') ? 'Access was not allowed.' : 'Something went wrong on the way. Try again.';
+}
+
 /** `away` has a saved session that could not be confirmed, which is what being offline looks like. */
 export type Presence = { user: AccountUser } | 'away' | 'out';
 
@@ -74,6 +81,16 @@ export async function connect(config: AccountConfig, onPresence: (p: Presence) =
     }
   };
 
+  const forget = (): void => {
+    held = null;
+    try {
+      localStorage.removeItem(SESSION);
+    } catch {
+      /* storage unavailable, so nothing was kept */
+    }
+    onPresence('out');
+  };
+
   // With the server unreachable the client retries for half a minute before it says anything.
   const slow = setTimeout(() => onPresence(hasSession() ? 'away' : 'out'), 3000);
 
@@ -102,12 +119,14 @@ export async function connect(config: AccountConfig, onPresence: (p: Presence) =
     /** Offline, the server cannot be told, but this device still has to forget the session. */
     async signOut(): Promise<void> {
       await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
-      try {
-        localStorage.removeItem(SESSION);
-      } catch {
-        /* storage unavailable, so nothing was kept */
-      }
-      onPresence('out');
+      forget();
+    },
+
+    /** Ends every session of this account, here included. Unlike `signOut`, it means nothing unless the server heard. */
+    async signOutEverywhere(): Promise<void> {
+      const { error } = await client.auth.signOut({ scope: 'global' });
+      if (error) throw new Error(error.message);
+      forget();
     },
 
     /** After being away: confirm the session again. The client also does so by itself, about once a minute. */
@@ -138,7 +157,15 @@ export async function connect(config: AccountConfig, onPresence: (p: Presence) =
       }).catch((e: unknown) => { throw new Offline(String(e)); });
       // A paused or restarting project answers with a 5xx.
       if (response.status >= 500) throw new Offline();
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) {
+        const { code } = (await response.json().catch(() => ({}))) as { code?: string };
+        // Ended from another device, or 90 days old. What is waiting stays here for the next sign-in.
+        if (code === 'PT401') {
+          await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+          forget();
+        }
+        throw new Error(`sync refused: ${response.status} ${code ?? ''}`);
+      }
       return (await response.json()) as Answer;
     },
 

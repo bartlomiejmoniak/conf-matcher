@@ -62,6 +62,20 @@ create table public.batches (
 
 -- ── Access ──────────────────────────────────────────────────────────────────────────────────
 
+/*
+ * Who is asking, or null once their session has ended. A signed token stays valid for up to an hour
+ * after signing out, so the session behind it is looked up. Sessions end after 90 days at the latest,
+ * which matches how long deletions are remembered.
+ */
+create schema private;
+grant usage on schema private to authenticated;
+create function private.me() returns uuid language sql stable security definer set search_path = '' as $$
+  select s.user_id from auth.sessions s
+  where s.id = (auth.jwt()->>'session_id')::uuid and s.user_id = auth.uid() and s.created_at > now() - interval '90 days';
+$$;
+revoke all on function private.me() from public, anon;
+grant execute on function private.me() to authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.follows enable row level security;
 alter table public.papers enable row level security;
@@ -69,12 +83,12 @@ alter table public.submissions enable row level security;
 alter table public.paper_profile enable row level security;
 alter table public.batches enable row level security;
 
-create policy own on public.profiles for select to authenticated using (id = (select auth.uid()));
-create policy own on public.follows to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-create policy own on public.papers to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-create policy own on public.submissions to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-create policy own on public.paper_profile to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-create policy own on public.batches to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy own on public.profiles for select to authenticated using (id = (select private.me()));
+create policy own on public.follows to authenticated using (user_id = (select private.me())) with check (user_id = (select private.me()));
+create policy own on public.papers to authenticated using (user_id = (select private.me())) with check (user_id = (select private.me()));
+create policy own on public.submissions to authenticated using (user_id = (select private.me())) with check (user_id = (select private.me()));
+create policy own on public.paper_profile to authenticated using (user_id = (select private.me())) with check (user_id = (select private.me()));
+create policy own on public.batches to authenticated using (user_id = (select private.me())) with check (user_id = (select private.me()));
 
 -- Supabase may grant new tables to both roles by default, so start from nothing.
 revoke all on public.profiles, public.follows, public.papers, public.submissions, public.paper_profile, public.batches from public, anon, authenticated;
@@ -95,22 +109,23 @@ create trigger stamp before insert or update on public.papers for each row execu
 create trigger stamp before insert or update on public.submissions for each row execute function public.stamp();
 create trigger stamp before insert or update on public.paper_profile for each row execute function public.stamp();
 
-/* Everyone shares one small database, so no account may fill it. */
+/* Everyone shares one small database, so no account may fill it: 5000 rows and 5 MB a table. */
 create function public.limit_rows() returns trigger language plpgsql set search_path = '' as $$
 declare
   held bigint;
+  bytes bigint;
 begin
-  execute format('select count(*) from public.%I where user_id = auth.uid()', tg_table_name) into held;
-  if held > 5000 then
-    raise exception 'more than 5000 rows for one user' using errcode = '54000';
+  execute format('select count(*), sum(octet_length(t::text)) from public.%I t where user_id = auth.uid()', tg_table_name) into held, bytes;
+  if held > 5000 or bytes > 5000000 then
+    raise exception 'more than one account may store' using errcode = '54000';
   end if;
   return null;
 end $$;
 
-create trigger limit_rows after insert on public.follows for each statement execute function public.limit_rows();
-create trigger limit_rows after insert on public.papers for each statement execute function public.limit_rows();
-create trigger limit_rows after insert on public.submissions for each statement execute function public.limit_rows();
-create trigger limit_rows after insert on public.batches for each statement execute function public.limit_rows();
+create trigger limit_rows after insert or update on public.follows for each statement execute function public.limit_rows();
+create trigger limit_rows after insert or update on public.papers for each statement execute function public.limit_rows();
+create trigger limit_rows after insert or update on public.submissions for each statement execute function public.limit_rows();
+create trigger limit_rows after insert or update on public.batches for each statement execute function public.limit_rows();
 
 /* Login providers name the same thing differently. The email is never used as a name. */
 create function public.create_profile() returns trigger language plpgsql security definer set search_path = '' as $$
@@ -127,9 +142,13 @@ end $$;
 
 create trigger create_profile after insert on auth.users for each row execute function public.create_profile();
 
-create function public.delete_account() returns void language sql security definer set search_path = '' as $$
-  delete from auth.users where id = (select auth.uid());
-$$;
+create function public.delete_account() returns void language plpgsql security definer set search_path = '' as $$
+begin
+  delete from auth.users where id = private.me();
+  if not found then
+    raise exception 'session ended' using errcode = 'PT401';
+  end if;
+end $$;
 
 -- ── Sync ────────────────────────────────────────────────────────────────────────────────────
 
@@ -145,12 +164,13 @@ $$;
 create function public.sync(since timestamptz, changes jsonb default '{}', batch text default null) returns jsonb
 language plpgsql security invoker set search_path = '' as $$
 declare
-  me uuid := auth.uid();
+  me uuid := private.me();
   everything boolean := since is null or since < now() - interval '90 days';
   answer jsonb;
 begin
   if me is null then
-    raise exception 'not signed in' using errcode = '42501';
+    -- The API answers 401 to this code.
+    raise exception 'session ended' using errcode = 'PT401';
   end if;
   if coalesce(jsonb_array_length(changes->'follows'), 0)
      + coalesce(jsonb_array_length(changes->'papers'), 0)
@@ -203,7 +223,8 @@ begin
     paper_id = excluded.paper_id, venue_id = excluded.venue_id, stage = excluded.stage,
     outcome = excluded.outcome, note = excluded.note, deleted_at = null;
 
-  update public.submissions s set deleted_at = clock_timestamp()
+  -- Only the mark is needed; what was written there goes at once.
+  update public.submissions s set deleted_at = clock_timestamp(), note = ''
   from jsonb_to_recordset(changes->'submissions') as c(id text, deleted boolean)
   where c.deleted and s.user_id = me and s.id = c.id;
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { connect, parseConfig, type Account, type AccountUser, type Presence, type Provider } from './lib/account';
+import { connect, loginProblem, parseConfig, type Account, type AccountUser, type Presence, type Provider } from './lib/account';
 import { createSync, Offline, type SyncStatus } from './lib/sync';
 import type { UserStore } from './lib/userStore';
 
@@ -17,8 +17,12 @@ export interface AccountState {
   signIn: (provider: Exclude<Provider, 'password'>) => Promise<void>;
   signInWithPassword: (email: string, password: string) => Promise<void>;
   syncNow: () => Promise<void>;
+  /** Whether everything on this device has reached the server. */
+  settled: () => boolean;
   /** False when changes could not be sent, in which case nothing happened unless `anyway`. */
   signOut: (anyway?: boolean) => Promise<boolean>;
+  /** Throws when the server could not be told, in which case nothing happened. */
+  signOutEverywhere: () => Promise<void>;
   download: () => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
@@ -95,13 +99,14 @@ export function useAccount(store: UserStore): AccountState | null {
     async signIn(provider) {
       setProblem(null);
       sessionStorage.setItem(RETURN, location.hash);
-      await account.current?.signIn(provider).catch((e: unknown) => setProblem(String(e instanceof Error ? e.message : e)));
+      await account.current?.signIn(provider).catch(() => setProblem('The login service could not be reached. Try again.'));
     },
     async signInWithPassword(email, password) {
       setProblem(null);
-      await account.current?.signInWithPassword(email, password).catch((e: unknown) => setProblem(String(e instanceof Error ? e.message : e)));
+      await account.current?.signInWithPassword(email, password).catch(() => setProblem('The test account was refused.'));
     },
     syncNow: () => sync.syncNow(),
+    settled: () => sync.status() === 'synced',
     async signOut(anyway = false) {
       if (!anyway) {
         await sync.syncNow();
@@ -109,6 +114,10 @@ export function useAccount(store: UserStore): AccountState | null {
       }
       await leave();
       return true;
+    },
+    async signOutEverywhere() {
+      await account.current!.signOutEverywhere();
+      await leave();
     },
     async download() {
       await sync.syncNow();
@@ -128,14 +137,14 @@ export function useAccount(store: UserStore): AccountState | null {
 }
 
 /**
- * Back from a login provider: put the reader on the view they left, and return the provider's
- * reason if it refused, which it adds to the query, the hash or both. Runs once, as the page
+ * Back from a login provider: put the reader on the view they left, and say so if it refused,
+ * which it marks in the query, the hash or both. Runs once, as the page
  * loads and before the app reads its hash.
  */
 function returnFromProvider(): string | null {
   const url = new URL(location.href);
   const inHash = new URLSearchParams(url.hash.slice(1));
-  const why = [url.searchParams, inHash].map((p) => p.get('error_description') ?? p.get('error')).find((x) => x) ?? null;
+  const why = loginProblem([url.searchParams, inHash]);
   if (why) {
     for (const k of ['error', 'error_code', 'error_description']) url.searchParams.delete(k);
     if (inHash.has('error')) url.hash = '';

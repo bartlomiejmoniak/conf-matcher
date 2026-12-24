@@ -136,6 +136,24 @@ function SignedIn({ account }: { account: AccountState }) {
         </button>
       </Section>
 
+      <Section title="Every device">
+        <p>
+          For a device you lost or no longer use. It ends every session, this one included. A device that is signed out this
+          way keeps its copy until someone removes it there.
+        </p>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={busy}
+          onClick={attempt('Signing out everywhere', async () => {
+            if (unsentWarning || (await account.syncNow(), account.settled())) await account.signOutEverywhere();
+            else setUnsentWarning(true);
+          })}
+        >
+          Sign out everywhere
+        </button>
+      </Section>
+
       <Section title="Your data">
         <p>Everything your account holds, as one JSON file.</p>
         <button type="button" className="btn btn-secondary" disabled={busy} onClick={attempt('The download', account.download)}>

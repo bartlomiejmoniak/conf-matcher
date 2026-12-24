@@ -2,17 +2,24 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(49);
+select plan(58);
 
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-00000000000a', 'ann@example.test', '{"full_name": "Ann"}'),
   ('00000000-0000-0000-0000-00000000000b', 'bob@example.test', '{}');
 
+insert into auth.sessions (id, user_id, created_at, updated_at) values
+  ('00000000-0000-0000-0000-0000000000fa', '00000000-0000-0000-0000-00000000000a', now(), now()),
+  ('00000000-0000-0000-0000-0000000000fb', '00000000-0000-0000-0000-00000000000b', now(), now()),
+  ('00000000-0000-0000-0000-0000000000fc', '00000000-0000-0000-0000-00000000000a', now() - interval '91 days', now());
+
 select is((select display_name from profiles where id = '00000000-0000-0000-0000-00000000000a'), 'Ann', 'a new user gets a profile');
 select is((select display_name from profiles where id = '00000000-0000-0000-0000-00000000000b'), 'Account', 'the email is never used as a name');
 
-create function pg_temp.sign_in(who text) returns void language sql as $$
-  select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-00000000000' || who, 'role', 'authenticated')::text, true);
+create function pg_temp.sign_in(who text, session text default null) returns void language sql as $$
+  select set_config('request.jwt.claims', json_build_object(
+    'sub', '00000000-0000-0000-0000-00000000000' || who, 'role', 'authenticated',
+    'session_id', '00000000-0000-0000-0000-0000000000f' || coalesce(session, who))::text, true);
 $$;
 /* Keeps the answer, so a test can use its cursor later. */
 create function pg_temp.remember(name text, answer jsonb) returns jsonb language sql as $$
@@ -126,6 +133,33 @@ select throws_ok(
 update follows set deleted_at = now() - interval '91 days';
 select ok((sync(now() - interval '91 days')->>'full')::boolean, 'a device away for longer is answered in full');
 select is_empty('select * from follows', 'and old deletion marks are gone');
+
+select pg_temp.sign_in('a');
+select sync(null, '{"papers": [{"id": "n", "title": "N"}], "submissions": [{"id": "n", "paper_id": "n", "venue_id": "v", "note": "private"}]}');
+select sync(null, '{"submissions": [{"id": "n", "deleted": true}]}');
+select is((select note from submissions where id = 'n'), '', 'a deleted note is gone at once');
+
+-- ── A signed token outlives its session ──────────────────────────────────────────────────────
+select pg_temp.sign_in('a', 'd');
+select is_empty('select * from papers', 'an ended session reads nothing');
+select throws_ok('select sync(null)', 'PT401', null, 'an ended session cannot sync');
+select throws_ok('select delete_account()', 'PT401', null, 'an ended session cannot delete the account');
+select pg_temp.sign_in('a', 'b');
+select throws_ok('select sync(null)', 'PT401', null, 'another user''s session does not count');
+select pg_temp.sign_in('a', 'c');
+select throws_ok('select sync(null)', 'PT401', null, 'a session ends after 90 days');
+
+-- ── No account may fill the shared database ──────────────────────────────────────────────────
+select pg_temp.sign_in('a');
+select lives_ok(
+  $$insert into papers (user_id, id, title) values (auth.uid(), 'big', 'Big');
+    insert into submissions (user_id, id, paper_id, venue_id, stage, outcome, note)
+    select auth.uid(), 'big' || n, 'big', 'v', '', '', repeat('x', 10000) from generate_series(1, 400) n$$, 'four million characters of notes fit');
+select throws_ok(
+  $$insert into submissions (user_id, id, paper_id, venue_id, stage, outcome, note)
+    select auth.uid(), 'more' || n, 'big', 'v', '', '', repeat('x', 10000) from generate_series(1, 200) n$$, '54000', null, 'six million do not');
+select throws_ok(
+  $$update submissions set note = repeat('ż', 10000) where user_id = auth.uid()$$, '54000', null, 'nor by editing, and size is counted in bytes');
 
 -- ── Deleting the account ─────────────────────────────────────────────────────────────────────
 select delete_account();

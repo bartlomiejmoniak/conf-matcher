@@ -67,13 +67,14 @@ a bad record never reaches the site. A data-only repo edits its way around that 
 ## Accounts
 
 Without configuration the site has no sign-in, keeps everything in the browser and never contacts
-a server. To turn accounts on:
+a server. First read what [SECURITY.md](SECURITY.md#required-when-accounts-go-live) requires of the host: a
+`github.io` project address is not safe for accounts. To turn them on:
 
 1. Create a [Supabase](https://supabase.com) project in an **EU region**.
 2. Apply the database: `npx supabase link`, then `npx supabase db push`. The access rules are part
    of it, and `supabase/tests` checks them.
 3. In **Authentication → URL Configuration**, set the Site URL to the site's address, and add the
-   same address to the redirect URLs.
+   same address, without wildcards, to the redirect URLs.
 4. In **Authentication → Providers**, turn **Email off** and GitHub on, with the client id and
    secret of a GitHub OAuth app. Its callback address is shown there. Google works the same way.
 5. Give the build three values. On GitHub: **Settings → Secrets and variables → Actions →

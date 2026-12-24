@@ -28,7 +28,7 @@ scripts/build-venues.mjs the repair/quarantine pipeline over a raw research dump
 confgraph_venues.json  that raw dump — build-venues.mjs's input, kept as provenance. NOT loaded
 _ds/modernist-*/     the Modernist design system: styles.css + component bundle
 supabase/            accounts database: migrations and access rule tests. No venue facts
-docs/                DEPLOYMENT.md, SCHEMA_CHANGES.md, the original .dc.html prototype
+docs/                DEPLOYMENT.md, SECURITY.md, SCHEMA_CHANGES.md, the original .dc.html prototype
 ```
 
 Stack: React 19 + Vite + TypeScript, static output. Accounts are optional and use Supabase; without
