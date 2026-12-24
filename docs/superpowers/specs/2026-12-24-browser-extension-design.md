@@ -1,0 +1,95 @@
+# Browser extension — design (roadmap item 2, first part)
+
+**Status:** decided by the build session under the maintainer's request for autonomy. The maintainer has
+not reviewed it; the calls worth checking are under "Calls made".
+
+## Intent
+
+Keep deadlines current without a crawler. Someone already reading a conference page clicks the
+Confgraph icon. The extension reads that page on their device, compares it with the Confgraph
+record, and shows each difference with the sentence it came from. They tick what is right and
+copy or download a proposal.
+
+**Success:** a maintainer can put the exported record into `data/` and `npm run validate` passes,
+and a user can verify that nothing left their machine.
+
+**Non-goals for v1:** sending proposals, accounts, reputation, an AI model, Safari, store publication,
+reading PDFs or embedded frames, topics, rankings and fees.
+
+**Would make it a failure:** a visited address leaving the device; an invented date; a tick the user did not make.
+
+## Privacy
+
+| Promise | What enforces it |
+| --- | --- |
+| Reads a page only when clicked | `activeTab` and `scripting`; no host permissions and no content scripts |
+| Makes no network request | Extension CSP with `default-src 'none'` and `connect-src 'none'`; all data and fonts are bundled |
+| Never sees which conference page you are on until you click | The browser does the matching (below) |
+| Keeps nothing | No `storage` permission; closing the popup discards everything |
+
+## Two ways in
+
+1. **Click the icon** on any web page.
+2. **The icon marks known conference pages.** It lights up; the user still clicks to read.
+   - The list is built from `links.cfp` and `links.website` and shipped inside the extension. It updates only with the extension.
+   - **Chrome, Edge:** `declarativeContent` with a `SetIcon` action. The browser compares addresses and swaps the icon; no extension code runs and no host permission is needed. It is an optional permission, off until switched on in the popup.
+   - **Firefox:** has no `declarativeContent`. `page_action.show_matches` does the same job: Firefox shows an address-bar button on matching pages. It needs no permission. It is fixed in the manifest, so it cannot be switched off from the popup.
+
+`ShowAction` is not used, because it would need the icon disabled everywhere else.
+
+## Approaches
+
+| | Trade-off |
+| --- | --- |
+| **A. Popup, browser-side matching (chosen)** | Fewest permissions. Closing the popup loses the ticks. |
+| B. Side panel with a content script on known sites | Survives clicks on the page, but needs access to those sites and a separate Firefox version. |
+| C. Watch tab addresses in the background | Works the same in every browser, but shows the extension all browsing. Ruled out. |
+
+## Reading a page
+
+- `capturePage()` runs once in the page and returns its address, title, main heading, language, JSON-LD and visible text lines. Struck-through text stays marked, because a struck date is how sites show an extension. Table rows and term/definition pairs become one line.
+- **Structured data first:** a schema.org `Event` gives event dates, city, country and format.
+- **Then date rules:** abstract, paper, supplementary, notification, camera-ready. Workshop, tutorial, demo, registration and similar dates are recognised so they are not mistaken for the main track.
+- **Never guessed:**
+  - A date without a year asks the user for the year.
+  - `03/04/2027` is reported as ambiguous, not used.
+  - A timezone outside `taxonomy.json` becomes `see CFP`, and the page's own wording is shown.
+  - Anything seen but not used is listed with the reason.
+
+## Which conference
+
+- By address: the longest matching known page.
+- By name: a series' **full name** on the page. A short name alone never matches.
+- An edition year in the title or heading that differs from the record selects that year's edition, or proposes a new one.
+- The user can always change the choice, or say it is a new conference. A new one needs a full name, and a distinguisher if its short name is taken.
+
+## Comparing
+
+| Page versus record | Proposal |
+| --- | --- |
+| Same date | Shown as matching, nothing to tick |
+| Later | `extendedTo`; `date` untouched |
+| Later, but the record is `projected` | Replaces `date`: a guess was never an original |
+| Earlier | A correction, labelled as such |
+| Stage not in the record | New entry in date order |
+| Record has several rounds of that stage | Not used; reason shown |
+
+All ticks start empty. Two dates for one stage exclude each other. Once every date in a `projected` or
+`provisional` record has been seen on the page, `confirmed` is offered as its own row.
+
+## Export
+
+`{ format: "confgraph-proposal", version: 1, kind, venueId, base, source: { url, retrievedAt }, changes: [{ path, from, to, excerpt, method }], record, series? }`
+
+- **Update:** `record` is the complete edited venue record, valid against the schema and `validate.mjs`. The page is added to `source.urls`. `verifiedOn` moves only when every deadline was seen on this page.
+- **New edition or conference:** `record` has a `_quarantine` list of what is missing and belongs in `venues.pending.json`, as CLAUDE.md requires. A new conference also carries its `series` line.
+- `base` holds the record's `verifiedOn` and the data file's date, so a stale extension can be noticed.
+- Fragments, credentials and tracking or session parameters are cut from the address, and the user sees the result before exporting.
+- **Seam for later:** `buildProposal()` returns a plain object; submission is one more button that sends it.
+
+## Calls made
+
+1. Export only, by copy or download.
+2. A lit icon rather than opening by itself. Opening by itself would need access to those sites.
+3. In Firefox the known-page button is always on, because it needs no permission and tells the extension nothing.
+4. Tests and build are separate from the site's, with a separate CI job, so an extension fault cannot block a site deploy.
