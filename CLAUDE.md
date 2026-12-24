@@ -14,7 +14,7 @@ A search interface for scientific conferences: plain-language search, category f
 
 ```
 src/lib/             the domain layer — matching, parser, filtering, loading, URL state
-src/views/           Browse · Detail · Compare · Watchlist
+src/views/           Browse · Detail · Series · Compare · Watchlist · Papers
 src/components/      shared primitives (Bits.tsx) and the result row
 data/venues.json     venue records — 60 shipping
 data/series.json     conference series; every venue record is one edition of one
@@ -39,7 +39,7 @@ them into the build, so neither is duplicated into `public/`.
 - **No venue facts in code.** Every conference, date, ranking and topic comes from `data/`. If a value needs hard-coding, it belongs in `data/taxonomy.json`.
 - **Never invent a fact to satisfy the schema.** An unpublished acceptance rate is `null`, an unannounced event date is `null`, an un-itemised deadline chain is `[]` — each has its own visible UI state. A record that cannot be filled honestly goes to `data/venues.pending.json`, not into `venues.json` with a guess.
 - **No unsourced records.** Every venue carries `source.verifiedOn` and at least one URL. `confidence: "projected"` for dates inferred from previous years.
-- **Ids are permanent.** Watchlists and paper progress are keyed on venue id in browser storage; renaming one orphans a user's tracked work.
+- **Ids are permanent.** Follows and submissions are keyed on venue and series ids in browser storage; renaming one orphans a user's tracked work.
 - **Never overwrite an extended deadline** — original in `date`, extension in `extendedTo`.
 - **Design system is binding.** Modernist: zero corner radius, 2px rules, flush-left labels, Archivo, single red accent. Take every colour, space and font from `var(--*)` in `_ds/modernist-*/styles.css`; never hard-code a hex. Radius is 0 everywhere; the rounded-corner variant was trialled behind a header toggle and has been dropped.
 - **Integrity flags need citable evidence.** Default `null`. See DATA_GUIDE.

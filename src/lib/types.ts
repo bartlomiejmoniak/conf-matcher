@@ -139,17 +139,6 @@ export interface PaperProfile {
   readyBy: string;
 }
 
-export interface TrackedPaper {
-  /** This submission. Permanent. */
-  id: string;
-  /** The work behind it, shared by every submission of the same paper. Permanent. */
-  paperId: string;
-  title: string;
-  stage: string;
-  outcome: string;
-  note: string;
-}
-
 export interface Filters {
   topics: string[];
   /** "within N days of today". Any positive day count; the taxonomy only offers shortcuts. */

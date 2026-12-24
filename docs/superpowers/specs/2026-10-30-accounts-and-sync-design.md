@@ -107,7 +107,7 @@ someone is signed in and does nothing otherwise.
   the rows changed since this device last asked. No open connections and no polling.
 - **When it runs:** on sign-in, on opening the app, 30 s after the last edit, when the tab is
   hidden, and on reconnecting. Returning to a tab checks only if the last check was over 15
-  minutes ago. "Sync now" on the account page forces it.
+  minutes ago. A "Sync now" button in the header, beside the sync state, forces it.
 - **Nothing is lost by waiting:** a change stays queued in the browser until the server confirms it,
   and a row with a queued change keeps the local version.
 - **The cost:** two devices open side by side can differ for up to 15 minutes.
@@ -132,7 +132,8 @@ Modernist system, both themes.
 
 - **Header:** a "Sign in" button after the theme toggle; the display name once signed in.
 - **Sign-in panel:** one button per enabled provider, what gets synced, and that it is optional.
-- **Sync state:** "Synced", "Syncing", "Offline, changes saved on this device", or "Sync failed" with a retry.
+- **Names:** every conference has a full name, shown with the short one wherever it is listed.
+- **Sync state,** in the header with the "Sync now" button: "Synced", "Syncing", "Offline, changes saved on this device", or "Sync failed" with a retry.
 - **Account page** (`#view=account`): display name, linked providers, "Download my data" (JSON) and
   "Delete account", confirmed by typing the display name.
 - "Stored in this browser only" on the Watchlist and Papers pages changes when signed in.

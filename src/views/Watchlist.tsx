@@ -1,20 +1,19 @@
 import { useState } from 'react';
-import type { TrackedPaper } from '../lib/types';
 import { fmtRange } from '../lib/dates';
 import { icsHref } from '../lib/ics';
 import { ClosedCycleHint, ConfidenceNote, CountdownRail, DeadlineLine, EmptyState, place } from '../components/Bits';
 import type { ViewProps } from './shared';
 import { CalendarPlus, Calculator, Globe, ICON, ListChecks, Plus, X } from '../components/Icons';
 import { CostEstimator } from '../components/CostEstimator';
-import { PaperEditor } from '../components/PaperEditor';
-import { addPaper, linkByTitle, removePaper, updatePaper } from '../lib/papers';
+import { PaperTitle, SubmissionEditor } from '../components/PaperEditor';
+import { addSubmission, mergeSameTitle, removeSubmission, renamePaper, submissionsAt, updateSubmission, type Work } from '../lib/work';
 
 interface Props extends ViewProps {
-  setPapers: (p: Record<string, TrackedPaper[]> | ((prev: Record<string, TrackedPaper[]>) => Record<string, TrackedPaper[]>)) => void;
+  setWork: (w: Work | ((prev: Work) => Work)) => void;
   browse: () => void;
 }
 
-export default function Watchlist({ watched, data, papers, costs, setCost, setPapers, toggleFollow, openDetail, openSeries, browse }: Props) {
+export default function Watchlist({ watched, data, work, costs, setCost, setWork, toggleFollow, openDetail, openSeries, browse }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [costOpen, setCostOpen] = useState<string | null>(null);
   const { rows, missing } = watched;
@@ -33,7 +32,7 @@ export default function Watchlist({ watched, data, papers, costs, setCost, setPa
   }
 
   const add = (venueId: string) => {
-    setPapers((prev) => addPaper(prev, venueId, data.taxonomy));
+    setWork((prev) => addSubmission(prev, venueId, data.taxonomy));
     setOpen(venueId);
   };
 
@@ -46,7 +45,7 @@ export default function Watchlist({ watched, data, papers, costs, setCost, setPa
 
       {rows.map(({ venue: v, via }) => {
         const everyYear = via.some((f) => f.kind === 'series');
-        const tracked = papers[v.id] ?? [];
+        const tracked = submissionsAt(work, v.id);
         const ics = icsHref(v);
         const summary = tracked.length
           ? `${tracked.length} paper${tracked.length > 1 ? 's' : ''} · ${tracked[0]!.stage}${tracked.length > 1 ? ' +' : ''}`
@@ -118,14 +117,20 @@ export default function Watchlist({ watched, data, papers, costs, setCost, setPa
                   </div>
                 )}
 
-                {tracked.map((p) => (
-                  <PaperEditor
-                    key={p.id}
-                    paper={p}
+                {tracked.map((sub) => (
+                  <SubmissionEditor
+                    key={sub.id}
+                    submission={sub}
                     taxonomy={data.taxonomy}
-                    onChange={(patch) => setPapers((prev) => updatePaper(prev, p.id, patch))}
-                    onTitleDone={() => setPapers((prev) => linkByTitle(prev, p.id))}
-                    onRemove={() => setPapers((prev) => removePaper(prev, p.id))}
+                    heading={
+                      <PaperTitle
+                        title={work.papers.find((p) => p.id === sub.paperId)?.title ?? ''}
+                        onChange={(title) => setWork((prev) => renamePaper(prev, sub.paperId, title))}
+                        onDone={() => setWork((prev) => mergeSameTitle(prev, sub.paperId))}
+                      />
+                    }
+                    onChange={(patch) => setWork((prev) => updateSubmission(prev, sub.id, patch))}
+                    onRemove={() => setWork((prev) => removeSubmission(prev, sub.id))}
                   />
                 ))}
 

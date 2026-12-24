@@ -1,5 +1,6 @@
 import type { LoadedData } from '../lib/data';
-import type { PaperProfile, TrackedPaper, VenueView } from '../lib/types';
+import type { PaperProfile, VenueView } from '../lib/types';
+import type { Work } from '../lib/work';
 import type { CostInputs } from '../lib/costing';
 import type { Follow, Watched } from '../lib/follows';
 
@@ -11,7 +12,7 @@ export interface ViewProps {
   follows: Follow[];
   /** `follows` resolved against the index. */
   watched: Watched;
-  papers: Record<string, TrackedPaper[]>;
+  work: Work;
   paper: PaperProfile;
   compare: string[];
   toggleFollow: (f: Follow) => void;

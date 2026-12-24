@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DataIssue, Filters, PaperProfile, TrackedPaper, Venue, VenueView } from './lib/types';
+import type { DataIssue, Filters, PaperProfile, Venue, VenueView } from './lib/types';
 import { loadData } from './lib/data';
 import { toView } from './lib/matching';
 import { editionLabel } from './lib/series';
 import { asCosts, asProfile, asSaved, asTheme, KEYS, read, write } from './lib/storage';
 import { asPapers } from './lib/papers';
+import { asWork, submissionsAt, type Work } from './lib/work';
 import { asFollows, toggleFollow, watchRows, type Follow } from './lib/follows';
 import { DEFAULT_FILTERS, parseHash, toHash, type UrlState } from './lib/urlState';
 import Browse from './views/Browse';
@@ -27,7 +28,7 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => read(KEYS.theme, asTheme));
   const [follows, setFollows] = useState<Follow[]>(() => read(KEYS.follows, (raw) => asFollows(raw, read(KEYS.saved, asSaved))));
   const [paper, setPaper] = useState<PaperProfile>(() => read(KEYS.paper, asProfile));
-  const [papers, setPapers] = useState<Record<string, TrackedPaper[]>>(() => read(KEYS.papers, asPapers));
+  const [work, setWork] = useState<Work>(() => read(KEYS.work, (raw) => asWork(raw, read(KEYS.papers, asPapers))));
   const [costs, setCosts] = useState<Record<string, CostInputs>>(() => read(KEYS.cost, asCosts));
 
   // ── shareable state, mirrored into the URL hash ──────────────────────────
@@ -61,7 +62,7 @@ export default function App() {
   useEffect(() => { write(KEYS.theme, theme); document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => { write(KEYS.follows, follows); }, [follows]);
   useEffect(() => { write(KEYS.paper, paper); }, [paper]);
-  useEffect(() => { write(KEYS.papers, papers); }, [papers]);
+  useEffect(() => { write(KEYS.work, work); }, [work]);
   useEffect(() => { write(KEYS.cost, costs); }, [costs]);
 
   useEffect(() => {
@@ -120,8 +121,7 @@ export default function App() {
 
   const nav = (view: UrlState['view']) => () => { patchUrl({ view }); window.scrollTo({ top: 0 }); };
 
-  const trackedCount = useCallback((id: string) => papers[id]?.length ?? 0, [papers]);
-  const paperCount = useMemo(() => Object.values(papers).reduce((n, list) => n + list.length, 0), [papers]);
+  const trackedCount = useCallback((id: string) => submissionsAt(work, id).length, [work]);
   const setCost = useCallback((venueId: string, next: CostInputs) => setCosts((prev) => ({ ...prev, [venueId]: next })), []);
 
   // ── chrome ───────────────────────────────────────────────────────────────
@@ -143,7 +143,7 @@ export default function App() {
               ['browse', 'Browse', null],
               ['compare', 'Compare', url.compare.length],
               ['watchlist', 'Watchlist', watched.rows.length],
-              ['papers', 'Papers', paperCount],
+              ['papers', 'Papers', work.papers.length],
             ] as const
           ).map(([view, label, count]) => {
             // Detail and Series have no tab of their own; they belong to Browse, which is where Back goes.
@@ -231,7 +231,7 @@ export default function App() {
     byId,
     follows,
     watched,
-    papers,
+    work,
     paper,
     compare: url.compare,
     toggleFollow: onToggleFollow,
@@ -264,8 +264,8 @@ export default function App() {
         )}
         {url.view === 'series' && <Series {...shared} id={url.seriesId} browse={nav('browse')} />}
         {url.view === 'compare' && <Compare {...shared} browse={nav('browse')} />}
-        {url.view === 'watchlist' && <Watchlist {...shared} setPapers={setPapers} browse={nav('browse')} />}
-        {url.view === 'papers' && <Papers {...shared} setPapers={setPapers} browse={nav('browse')} />}
+        {url.view === 'watchlist' && <Watchlist {...shared} setWork={setWork} browse={nav('browse')} />}
+        {url.view === 'papers' && <Papers {...shared} setWork={setWork} browse={nav('browse')} />}
       </div>
       <footer className="cg-shell cg-muted" style={{ fontSize: 11, padding: '32px 20px 40px', borderTop: '2px solid var(--color-divider)', marginTop: 40 }}>
         {data.venues.length} venues · data verified per record, see each venue's provenance line · deadlines are AoE

@@ -1,16 +1,15 @@
 import { useState } from 'react';
-import type { TrackedPaper } from '../lib/types';
 import { fmtDate } from '../lib/dates';
-import { addPaper, groupPapers, linkByTitle, removePaper, updatePaper } from '../lib/papers';
+import { addSubmission, mergeSameTitle, paperHistory, removeSubmission, renamePaper, sameTitle, updateSubmission, type Work } from '../lib/work';
 import { EmptyState, SmallLabel } from '../components/Bits';
-import { PaperEditor, StageBar } from '../components/PaperEditor';
+import { PaperTitle, StageBar, SubmissionEditor } from '../components/PaperEditor';
 import { Timeline, TimelineWindow, type Lane } from '../components/Timeline';
 import { asSpan, KEYS, read, write } from '../lib/storage';
 import { ChevronDown, ChevronUp, ICON } from '../components/Icons';
 import type { ViewProps } from './shared';
 
 interface Props extends ViewProps {
-  setPapers: (p: Record<string, TrackedPaper[]> | ((prev: Record<string, TrackedPaper[]>) => Record<string, TrackedPaper[]>)) => void;
+  setWork: (w: Work | ((prev: Work) => Work)) => void;
   browse: () => void;
 }
 
@@ -18,16 +17,15 @@ interface Props extends ViewProps {
  * Papers, not venues.
  *
  * The Watchlist answers "what am I watching"; this answers "what am I working on, and what
- * is coming at it". The same store keyed the other way round: one paper aimed at three
- * venues is one row with three deadlines on the timeline, rather than three rows to
- * cross-reference by eye.
+ * is coming at it". One paper aimed at three venues is one row with three deadlines on the
+ * timeline, and its submissions, oldest first, are its history.
  */
-export default function Papers({ papers, watched, byId, data, setPapers, openDetail, browse }: Props) {
+export default function Papers({ work, watched, byId, data, setWork, openDetail, browse }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [spanDays, setSpanDays] = useState<number>(() => read(KEYS.timeline, asSpan));
   const setSpan = (d: number) => { setSpanDays(d); write(KEYS.timeline, d); };
 
-  const groups = groupPapers(papers);
+  const groups = paperHistory(work);
 
   if (groups.length === 0) {
     return (
@@ -43,26 +41,26 @@ export default function Papers({ papers, watched, byId, data, setPapers, openDet
   }
 
   /** One lane per paper; every target venue's next deadline is a mark on it. */
-  const lanes: Lane[] = groups.map((g) => ({
-    id: g.key,
-    name: g.title || 'Untitled',
+  const lanes: Lane[] = groups.map(({ paper, submissions }) => ({
+    id: paper.id,
+    name: paper.title.trim() || 'Untitled',
     emptyNote: 'No deadline inside this window',
-    marks: g.entries.flatMap(({ venueId }) => {
+    marks: submissions.flatMap(({ venueId }) => {
       const v = byId.get(venueId);
       if (!v?.nextDeadline) return [];
       return [{ iso: v.nextDeadline.effectiveDate, label: v.name }];
     }),
   }));
 
-  const totalEntries = groups.reduce((n, g) => n + g.entries.length, 0);
+  const total = work.submissions.length;
 
   return (
     <div className="cg-in">
       <section className="cg-rule" style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', padding: '20px 0 12px' }}>
         <h1 style={{ fontSize: 28, letterSpacing: '-0.02em', margin: 0 }}>Papers</h1>
         <span className="cg-muted" style={{ fontSize: 12 }}>
-          {groups.length} {groups.length === 1 ? 'paper' : 'papers'} · {totalEntries}{' '}
-          {totalEntries === 1 ? 'submission' : 'submissions'} · stored in this browser only
+          {groups.length} {groups.length === 1 ? 'paper' : 'papers'} · {total}{' '}
+          {total === 1 ? 'submission' : 'submissions'} · stored in this browser only
         </span>
       </section>
 
@@ -76,22 +74,22 @@ export default function Papers({ papers, watched, byId, data, setPapers, openDet
         <Timeline lanes={lanes} spanDays={spanDays} gutter={190} />
       </section>
 
-      {groups.map((g) => {
-        const isOpen = open === g.key;
+      {groups.map(({ paper, submissions }) => {
+        const isOpen = open === paper.id;
         return (
-          <article key={g.key} className="cg-rule" style={{ padding: '14px 0' }}>
+          <article key={paper.id} className="cg-rule" style={{ padding: '14px 0' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: 17 }}>
-                {g.title || <span className="cg-muted">Untitled paper</span>}
+                {paper.title.trim() || <span className="cg-muted">Untitled paper</span>}
               </span>
               <span className="cg-pill" style={{ fontWeight: 400 }}>
-                {g.entries.length} {g.entries.length === 1 ? 'venue' : 'venues'}
+                {submissions.length} {submissions.length === 1 ? 'submission' : 'submissions'}
               </span>
               <button
                 type="button"
                 className="btn btn-ghost"
                 style={{ marginLeft: 'auto', fontSize: 12 }}
-                onClick={() => setOpen((o) => (o === g.key ? null : g.key))}
+                onClick={() => setOpen((o) => (o === paper.id ? null : paper.id))}
                 aria-expanded={isOpen}
               >
                 {isOpen ? <ChevronUp size={ICON} /> : <ChevronDown size={ICON} />}
@@ -99,14 +97,14 @@ export default function Papers({ papers, watched, byId, data, setPapers, openDet
               </button>
             </div>
 
-            {/* Collapsed: one line per venue, so the state of the whole paper reads at a glance. */}
+            {/* Collapsed: one line per submission, so the state of the whole paper reads at a glance. */}
             {!isOpen && (
               <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
-                {g.entries.map(({ venueId, paper }) => {
-                  const v = byId.get(venueId);
+                {submissions.map((sub) => {
+                  const v = byId.get(sub.venueId);
                   return (
                     <div
-                      key={paper.id}
+                      key={sub.id}
                       style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 240px) 1fr auto', gap: 12, alignItems: 'center' }}
                     >
                       <div style={{ minWidth: 0 }}>
@@ -115,7 +113,7 @@ export default function Papers({ papers, watched, byId, data, setPapers, openDet
                             {v.name}
                           </button>
                         ) : (
-                          <span className="cg-muted" style={{ fontSize: 13 }}>{venueId} — not in the index</span>
+                          <span className="cg-muted" style={{ fontSize: 13 }}>{sub.venueId} — not in the index</span>
                         )}
                         <div className="cg-muted" style={{ fontSize: 11 }}>
                           {v?.nextDeadline
@@ -128,13 +126,13 @@ export default function Papers({ papers, watched, byId, data, setPapers, openDet
 
                       <StageBar
                         stages={data.taxonomy.paperStages}
-                        current={paper.stage}
-                        onPick={(stage) => setPapers((prev) => updatePaper(prev, paper.id, { stage }))}
+                        current={sub.stage}
+                        onPick={(stage) => setWork((prev) => updateSubmission(prev, sub.id, { stage }))}
                         compact
                       />
 
                       <span className="cg-muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }}>
-                        {paper.stage} · {paper.outcome}
+                        {sub.stage} · {sub.outcome}
                       </span>
                     </div>
                   );
@@ -144,24 +142,34 @@ export default function Papers({ papers, watched, byId, data, setPapers, openDet
 
             {isOpen && (
               <div className="cg-in" style={{ paddingTop: 14, marginTop: 12, borderTop: '1px solid var(--color-divider)' }}>
-                {g.entries.map(({ venueId, paper }) => (
-                  <PaperEditor
-                    key={paper.id}
-                    paper={paper}
+                <div style={{ display: 'flex', marginBottom: 16 }}>
+                  <PaperTitle
+                    title={paper.title}
+                    onChange={(title) => setWork((prev) => renamePaper(prev, paper.id, title))}
+                    onDone={() => {
+                      // A merge can fold this paper into an earlier one, which then stays open.
+                      setOpen(sameTitle(work, paper.id));
+                      setWork((prev) => mergeSameTitle(prev, paper.id));
+                    }}
+                  />
+                </div>
+                {submissions.map((sub) => (
+                  <SubmissionEditor
+                    key={sub.id}
+                    submission={sub}
                     taxonomy={data.taxonomy}
-                    context={byId.get(venueId)?.name ?? venueId}
-                    onChange={(patch) => setPapers((prev) => updatePaper(prev, paper.id, patch))}
-                    onTitleDone={() => setPapers((prev) => linkByTitle(prev, paper.id))}
-                    onRemove={() => setPapers((prev) => removePaper(prev, paper.id))}
+                    heading={<strong style={{ fontSize: 13 }}>{byId.get(sub.venueId)?.name ?? `${sub.venueId} — not in the index`}</strong>}
+                    onChange={(patch) => setWork((prev) => updateSubmission(prev, sub.id, patch))}
+                    onRemove={() => setWork((prev) => removeSubmission(prev, sub.id))}
                   />
                 ))}
                 {/* Aiming the same paper at another venue is the common next move, and it
                     only makes sense for venues already followed — hence the select. */}
                 <AddTarget
-                  exclude={g.entries.map((e) => e.venueId)}
+                  exclude={submissions.map((s) => s.venueId)}
                   options={watched.rows.map(({ venue }) => ({ id: venue.id, name: venue.name }))}
                   onAdd={(venueId) =>
-                    setPapers((prev) => addPaper(prev, venueId, data.taxonomy, { paperId: g.key, title: g.title }))
+                    setWork((prev) => addSubmission(prev, venueId, data.taxonomy, paper.id))
                   }
                 />
               </div>
