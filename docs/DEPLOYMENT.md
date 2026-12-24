@@ -6,8 +6,8 @@ static host can run it. `dist/` is about **400 KB**, of which **~75 KB** is the 
 
 That is the whole point of the two-tier architecture in `CLAUDE.md`: the venue graph is
 public, changes rarely, and ships as static JSON, so the read path costs nothing to run.
-Only user data (accounts, watchlist, paper progress) would ever need a backend, and that is
-bounded by human activity rather than traffic.
+Only user data (follows, papers, submissions) needs a backend, and that is bounded by human
+activity rather than traffic. It is optional: see [Accounts](#accounts).
 
 ## Verified free tiers, August 2026
 
@@ -63,6 +63,39 @@ pushes a month.
 Which is why the venue data stays in this repo rather than a separate one: splitting it
 would buy no quota back, and would cost the deploy gate — `npm run validate` failing means
 a bad record never reaches the site. A data-only repo edits its way around that check.
+
+## Accounts
+
+Without configuration the site has no sign-in, keeps everything in the browser and never contacts
+a server. To turn accounts on:
+
+1. Create a [Supabase](https://supabase.com) project in an **EU region**.
+2. Apply the database: `npx supabase link`, then `npx supabase db push`. The access rules are part
+   of it, and `supabase/tests` checks them.
+3. In **Authentication → URL Configuration**, set the Site URL to the site's address, and add the
+   same address to the redirect URLs.
+4. In **Authentication → Providers**, turn **Email off** and GitHub on, with the client id and
+   secret of a GitHub OAuth app. Its callback address is shown there. Google works the same way.
+5. Give the build three values. On GitHub: **Settings → Secrets and variables → Actions →
+   Variables**. On Cloudflare: the project's environment variables.
+
+| Variable | Value |
+| --- | --- |
+| `VITE_SUPABASE_URL` | The project's address |
+| `VITE_SUPABASE_KEY` | Its **publishable** key, which is meant to be public |
+| `VITE_AUTH_PROVIDERS` | `github`, or `github,google` |
+
+The project's **secret** key and the providers' client secrets stay in the Supabase dashboard.
+They never belong in this repository, in these variables or in a chat.
+
+Free projects pause after a week without use. Until it is resumed the site works from the browser's
+copy and says "Offline".
+
+### Working on accounts locally
+
+With Docker running, `npx supabase start` brings up a private copy. Copy `.env.example` to
+`.env.local` with the key it prints, then `npm run dev`. `password` as a provider allows made-up test
+accounts, and only against a local address. `npx supabase test db` runs the access rule tests.
 
 ## Cloudflare Pages
 

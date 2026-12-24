@@ -53,9 +53,13 @@ src/lib/                the domain layer, framework-free and unit-tested
   series.ts             a conference across its years, and its label when names clash
   follows.ts            what the watchlist holds: one edition, or a whole series
   work.ts               papers and the submissions made of each
+  userStore.ts          the one writer of follows, papers and paper profile, and its queue of changes
+  sync.ts               keeps that store and an account in step
+  account.ts            the only module that talks to Supabase; loaded only when configured
   urlState.ts           hash <-> state
 src/views/              Browse · Detail · Series · Compare · Watchlist · Papers
 _ds/modernist-*/        the Modernist design system — every colour and space comes from here
+supabase/               the accounts database: migrations, and tests of its access rules
 scripts/                validate.mjs, build-venues.mjs
 docs/                   DEPLOYMENT.md, SCHEMA_CHANGES.md, the original design prototype
 ```

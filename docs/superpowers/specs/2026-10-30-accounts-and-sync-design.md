@@ -67,12 +67,12 @@ conference on computer and information science. So the name is never the identit
 |---|---|
 | `profiles` | `id` → auth user, `display_name`, `avatar_url` |
 | `follows` | `user_id`, `kind` (`series` or `edition`), `target_id`; key is all three |
-| `papers` | `id`, `user_id`, `title` |
+| `papers` | `id`, `user_id`, `title`; key is user and id |
 | `submissions` | `id`, `user_id`, `paper_id` → papers, `venue_id`, `stage`, `outcome`, `note` |
 | `paper_profile` | `user_id`, `data` (topics, target tiers, ready-by date) |
 
 - `follows`, `papers`, `submissions` and `paper_profile` also carry `updated_at`, set by the
-  server, and `deleted_at`.
+  server, and all but `paper_profile`, which is never deleted, carry `deleted_at`.
 - `submissions` also carries `created_at`, which orders a paper's history.
 - Access rules on every table: a user reaches only their own rows. `submissions` must also point
   at a paper of the same user.
@@ -134,7 +134,7 @@ Modernist system, both themes.
 - **Header:** a "Sign in" button after the theme toggle; the display name once signed in.
 - **Sign-in panel:** one button per enabled provider, what gets synced, and that it is optional.
 - **Names:** every conference has a full name, shown with the short one wherever it is listed.
-- **Sync state,** in the header with the "Sync now" button: "Synced", "Syncing", "Offline, changes saved on this device", or "Sync failed" with a retry.
+- **Sync state,** in the header with the "Sync now" button: "Synced", "Syncing", "Not synced yet", "Offline, changes saved on this device", or "Sync failed" with a retry.
 - **Account page** (`#view=account`): display name, linked providers, "Download my data" (JSON) and
   "Delete account", confirmed by typing the display name.
 - "Stored in this browser only" on the Watchlist and Papers pages changes when signed in.
