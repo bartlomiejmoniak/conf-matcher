@@ -25,6 +25,7 @@ export {
   Plus,
   FileText,
   Calculator,
+  RefreshCw,
 } from 'lucide-react';
 
 /** The size every inline icon uses unless it sits beside smaller text. */

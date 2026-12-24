@@ -1,0 +1,15 @@
+// Local development and CI only. The hosted project is set up in the Supabase dashboard; see
+// docs/DEPLOYMENT.md. Anything left out keeps the CLI's default.
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "confgraph",
+  "db": { "major_version": 17 },
+  "realtime": { "enabled": false },
+  "storage": { "enabled": false },
+  "auth": {
+    "site_url": "http://localhost:5173",
+    // Email and password exist for local test accounts. The hosted project leaves them off.
+    "enable_signup": true,
+    "email": { "enabled": true, "enable_confirmations": false }
+  }
+}

@@ -19,6 +19,8 @@ export interface ViewProps {
   toggleCompare: (id: string) => void;
   openDetail: (id: string) => void;
   openSeries: (id: string) => void;
+  /** Where follows and papers are kept, for the pages that show them. */
+  storedWhere: string;
   trackedCount: (id: string) => number;
   costs: Record<string, CostInputs>;
   setCost: (venueId: string, next: CostInputs) => void;

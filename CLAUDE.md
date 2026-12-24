@@ -27,10 +27,12 @@ scripts/validate.mjs     the DATA_GUIDE "before committing" checks — `npm run 
 scripts/build-venues.mjs the repair/quarantine pipeline over a raw research dump
 confgraph_venues.json  that raw dump — build-venues.mjs's input, kept as provenance. NOT loaded
 _ds/modernist-*/     the Modernist design system: styles.css + component bundle
-docs/                DEPLOYMENT.md, SCHEMA_CHANGES.md, the original .dc.html prototype
+supabase/            accounts database: migrations and access rule tests. No venue facts
+docs/                DEPLOYMENT.md, SECURITY.md, SCHEMA_CHANGES.md, the original .dc.html prototype
 ```
 
-Stack: React 19 + Vite + TypeScript, static output, no backend.
+Stack: React 19 + Vite + TypeScript, static output. Accounts are optional and use Supabase; without
+its configuration the build has no backend at all (docs/DEPLOYMENT.md).
 `data/` and `_ds/` stay at the repo root — a small Vite plugin serves them in dev and copies
 them into the build, so neither is duplicated into `public/`.
 
@@ -43,6 +45,7 @@ them into the build, so neither is duplicated into `public/`.
 - **Never overwrite an extended deadline** — original in `date`, extension in `extendedTo`.
 - **Design system is binding.** Modernist: zero corner radius, 2px rules, flush-left labels, Archivo, single red accent. Take every colour, space and font from `var(--*)` in `_ds/modernist-*/styles.css`; never hard-code a hex. Radius is 0 everywhere; the rounded-corner variant was trialled behind a header toggle and has been dropped.
 - **Integrity flags need citable evidence.** Default `null`. See DATA_GUIDE.
+- **User data has one writer,** `src/lib/userStore.ts`. Writing `cg.follows`, `cg.work` or `cg.paper` past it loses the change for sync.
 - Dark mode is a `data-theme="dark"` attribute; both themes must be checked on any visual change.
 
 ## Architecture intent

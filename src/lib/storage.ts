@@ -4,7 +4,7 @@ import type { PaperProfile } from './types';
 
 /**
  * Browser storage under the `cg.*` keys. Venue ids are the join key — see CLAUDE.md on
- * why they must never be renamed. When accounts arrive these are the tables to migrate.
+ * why they must never be renamed. What an account carries goes through userStore.ts instead.
  *
  * Every read and write is guarded: private windows, cleared site data and storage-blocking
  * settings all make these throw, and none of that should take the page down.
@@ -38,6 +38,8 @@ export const KEYS = {
   /** Read once to seed `work`, then left alone as a backup. */
   papers: 'cg.papers',
   work: 'cg.work',
+  /** What an account still has to be told, and where it left off. Absent while signed out. */
+  sync: 'cg.sync',
   timeline: 'cg.timeline',
   cost: 'cg.cost',
 } as const;

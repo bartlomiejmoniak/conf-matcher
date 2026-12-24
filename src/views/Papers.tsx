@@ -20,7 +20,7 @@ interface Props extends ViewProps {
  * is coming at it". One paper aimed at three venues is one row with three deadlines on the
  * timeline, and its submissions, oldest first, are its history.
  */
-export default function Papers({ work, watched, byId, data, setWork, openDetail, browse }: Props) {
+export default function Papers({ work, watched, byId, data, setWork, storedWhere, openDetail, browse }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [spanDays, setSpanDays] = useState<number>(() => read(KEYS.timeline, asSpan));
   const setSpan = (d: number) => { setSpanDays(d); write(KEYS.timeline, d); };
@@ -60,7 +60,7 @@ export default function Papers({ work, watched, byId, data, setWork, openDetail,
         <h1 style={{ fontSize: 28, letterSpacing: '-0.02em', margin: 0 }}>Papers</h1>
         <span className="cg-muted" style={{ fontSize: 12 }}>
           {groups.length} {groups.length === 1 ? 'paper' : 'papers'} · {total}{' '}
-          {total === 1 ? 'submission' : 'submissions'} · stored in this browser only
+          {total === 1 ? 'submission' : 'submissions'} · {storedWhere}
         </span>
       </section>
 
