@@ -61,7 +61,12 @@ src/views/              Browse · Detail · Series · Compare · Watchlist · Pa
 _ds/modernist-*/        the Modernist design system — every colour and space comes from here
 supabase/               the accounts database: migrations, and tests of its access rules
 scripts/                validate.mjs, build-venues.mjs
+<<<<<<< HEAD
+extension/              the browser extension that reads conference pages; see its README
+docs/                   DEPLOYMENT.md, SCHEMA_CHANGES.md, the original design prototype
+=======
 docs/                   DEPLOYMENT.md, SECURITY.md, SCHEMA_CHANGES.md, the original design prototype
+>>>>>>> claude/accounts-and-sync
 ```
 
 ## How it works

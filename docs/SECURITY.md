@@ -34,6 +34,9 @@ Report a problem privately through **Security → Report a vulnerability** on Gi
 - **Errors (V16).** Readers see fixed messages, never a server's or a link's text. If Supabase is down, browsing goes on.
 - **Dependencies (V15).** `package-lock.json` is the inventory (`npm sbom` prints it). CI fails on a known vulnerability
   of high severity or worse. Fix critical ones within 7 days, high within 30, the rest at the next release.
+- **Browser extension.** It can read only the tab whose icon was clicked, and only then. Its policy forbids every
+  network request, it stores nothing, and page text is only ever shown as text. Exports drop sign-in details from the
+  address and email addresses from quotes. `extension/src/__tests__/hostile.test.ts` covers pages made to break it.
 - **Outside services (V13).** The site contacts its own host, Google Fonts and, with accounts on, one Supabase project.
 
 ## Required when accounts go live

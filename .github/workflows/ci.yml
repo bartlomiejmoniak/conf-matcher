@@ -44,3 +44,16 @@ jobs:
           node-version: 22
       - run: npx --yes supabase@3.8.0 db start
       - run: npx --yes supabase@3.8.0 test db
+
+  # Separate, so that a fault in the extension never hides one in the site.
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ext:typecheck
+      - run: npm run ext:test
