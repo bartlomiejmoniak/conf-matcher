@@ -79,7 +79,7 @@ Persisted to `localStorage`: `cg.theme`, `cg.follows` (`{kind: series | edition,
 
 In the URL hash: topics, deadline window, before-date, tiers, formats, kind, acceptance range, sort, view, detail id, series id.
 
-When accounts arrive, `cg.follows` / `cg.work` / `cg.paper` are the tables to migrate; everything else stays client-side.
+Accounts carry `cg.follows`, `cg.work` and `cg.paper`; `cg.sync` holds what is still to be sent. Everything else stays client-side.
 
 ## Design tokens
 

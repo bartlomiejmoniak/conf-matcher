@@ -30,7 +30,7 @@ export interface UrlState {
 }
 
 const SORTS: SortKey[] = ['fit', 'deadline', 'ranking', 'acceptance'];
-const VIEWS: View[] = ['browse', 'detail', 'series', 'compare', 'watchlist', 'papers'];
+const VIEWS: View[] = ['browse', 'detail', 'series', 'compare', 'watchlist', 'papers', 'account'];
 
 const list = (s: string | null): string[] => (s ? s.split('|').filter(Boolean) : []);
 

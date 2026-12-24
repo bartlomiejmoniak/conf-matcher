@@ -1,6 +1,6 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readdirSync, mkdirSync, copyFileSync, statSync, readFileSync } from 'node:fs';
+import { readdirSync, mkdirSync, copyFileSync, statSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, extname, resolve, sep } from 'node:path';
 
 /**
@@ -43,10 +43,46 @@ function serveRootDirs(dirs: string[]): Plugin {
   };
 }
 
-export default defineConfig({
+/**
+ * What the built page may load and contact. It goes into the page itself, which works on every host,
+ * and into `_headers`, which Cloudflare Pages and Netlify turn into response headers. Only a header can
+ * forbid framing. Development is left out: its live reload needs inline scripts.
+ */
+function securityPolicy(server: string | undefined): Plugin {
+  const policy = [
+    "default-src 'none'",
+    "script-src 'self'",
+    // React sets style attributes through the DOM, which needs no exception.
+    "style-src 'self' https://fonts.googleapis.com",
+    'font-src https://fonts.gstatic.com',
+    "img-src 'self' data:",
+    `connect-src 'self'${server && URL.canParse(server) ? ` ${new URL(server).origin}` : ''}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+  return {
+    name: 'confgraph:security-policy',
+    apply: 'build',
+    transformIndexHtml: () => [
+      { tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: policy }, injectTo: 'head-prepend' },
+    ],
+    closeBundle() {
+      const headers = {
+        'Content-Security-Policy': `${policy}; frame-ancestors 'none'`,
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+        'Strict-Transport-Security': 'max-age=31536000',
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      };
+      writeFileSync(join('dist', '_headers'), `/*\n${Object.entries(headers).map(([k, v]) => `  ${k}: ${v}\n`).join('')}`);
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => ({
   // Overridden to '/<repo>/' for a GitHub Pages project site; '/' suits Cloudflare,
   // Netlify, Vercel and a Pages *user* site. See docs/DEPLOYMENT.md.
   base: process.env.CONFGRAPH_BASE ?? '/',
-  plugins: [react(), serveRootDirs(['data'])],
+  plugins: [react(), serveRootDirs(['data']), securityPolicy(loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL)],
   build: { outDir: 'dist', sourcemap: false },
-});
+}));

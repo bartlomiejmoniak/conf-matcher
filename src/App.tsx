@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { DataIssue, Filters, PaperProfile, Venue, VenueView } from './lib/types';
 import { loadData } from './lib/data';
 import { toView } from './lib/matching';
 import { editionLabel } from './lib/series';
-import { asCosts, asProfile, asSaved, asTheme, KEYS, read, write } from './lib/storage';
-import { asPapers } from './lib/papers';
-import { asWork, submissionsAt, type Work } from './lib/work';
-import { asFollows, toggleFollow, watchRows, type Follow } from './lib/follows';
+import { asCosts, asTheme, KEYS, read, write } from './lib/storage';
+import { createUserStore } from './lib/userStore';
+import { submissionsAt, type Work } from './lib/work';
+import { toggleFollow, watchRows, type Follow } from './lib/follows';
 import { DEFAULT_FILTERS, parseHash, toHash, type UrlState } from './lib/urlState';
 import Browse from './views/Browse';
 import Detail from './views/Detail';
@@ -14,21 +14,29 @@ import Series from './views/Series';
 import Compare from './views/Compare';
 import Watchlist from './views/Watchlist';
 import Papers from './views/Papers';
+import Account, { ProfileNotice } from './views/Account';
 import { EmptyState } from './components/Bits';
+import { AccountBar } from './components/AccountBar';
+import { useAccount } from './useAccount';
 import type { CostInputs } from './lib/costing';
 import { Flag, ICON, Moon, Sun } from './components/Icons';
 
 type Loaded = Awaited<ReturnType<typeof loadData>>;
 type DataState = { status: 'loading' } | { status: 'ready'; data: Loaded } | { status: 'error'; message: string };
 
+const store = createUserStore();
+const setWork = (w: Work | ((prev: Work) => Work)) => store.edit((d) => ({ ...d, work: typeof w === 'function' ? w(d.work) : w }));
+const setPaper = (p: PaperProfile | ((prev: PaperProfile) => PaperProfile)) => store.edit((d) => ({ ...d, paper: typeof p === 'function' ? p(d.paper) : p }));
+const onToggleFollow = (f: Follow) => store.edit((d) => ({ ...d, follows: toggleFollow(d.follows, f) }));
+
 export default function App() {
   const [dataState, setDataState] = useState<DataState>({ status: 'loading' });
 
   // ── persisted preferences ────────────────────────────────────────────────
   const [theme, setTheme] = useState<'light' | 'dark'>(() => read(KEYS.theme, asTheme));
-  const [follows, setFollows] = useState<Follow[]>(() => read(KEYS.follows, (raw) => asFollows(raw, read(KEYS.saved, asSaved))));
-  const [paper, setPaper] = useState<PaperProfile>(() => read(KEYS.paper, asProfile));
-  const [work, setWork] = useState<Work>(() => read(KEYS.work, (raw) => asWork(raw, read(KEYS.papers, asPapers))));
+  const { follows, work, paper } = useSyncExternalStore(store.subscribe, store.get);
+  const syncState = useSyncExternalStore(store.subscribe, store.sync);
+  const account = useAccount(store);
   const [costs, setCosts] = useState<Record<string, CostInputs>>(() => read(KEYS.cost, asCosts));
 
   // ── shareable state, mirrored into the URL hash ──────────────────────────
@@ -60,9 +68,11 @@ export default function App() {
   }, []);
 
   useEffect(() => { write(KEYS.theme, theme); document.documentElement.dataset.theme = theme; }, [theme]);
-  useEffect(() => { write(KEYS.follows, follows); }, [follows]);
-  useEffect(() => { write(KEYS.paper, paper); }, [paper]);
-  useEffect(() => { write(KEYS.work, work); }, [work]);
+  // Another tab changed something.
+  useEffect(() => {
+    window.addEventListener('storage', store.refresh);
+    return () => window.removeEventListener('storage', store.refresh);
+  }, []);
   useEffect(() => { write(KEYS.cost, costs); }, [costs]);
 
   useEffect(() => {
@@ -96,7 +106,6 @@ export default function App() {
 
   // ── actions shared across views ──────────────────────────────────────────
   const watched = useMemo(() => watchRows(follows, views, work.submissions.map((s) => s.venueId)), [follows, views, work.submissions]);
-  const onToggleFollow = useCallback((f: Follow) => setFollows((prev) => toggleFollow(prev, f)), []);
 
   /** Compare holds two to four venues; selecting a fifth drops the oldest. */
   const toggleCompare = useCallback((id: string) => {
@@ -126,15 +135,15 @@ export default function App() {
 
   // ── chrome ───────────────────────────────────────────────────────────────
   const header = (
-    <div className="nav cg-rule" style={{ position: 'sticky', top: 0, zIndex: 20, background: 'var(--color-bg)' }}>
-      <div className="cg-shell" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 20px', width: '100%', boxSizing: 'border-box' }}>
+    <div className="nav cg-rule cg-header">
+      <div className="cg-shell cg-header-row">
         <button
           type="button"
           onClick={nav('browse')}
           style={{ display: 'flex', alignItems: 'baseline', gap: 10, background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'var(--color-text)' }}
         >
           <Wordmark />
-          <span className="cg-label" style={{ color: 'var(--color-accent)' }}>AI venue index</span>
+          <span className="cg-label cg-tagline" style={{ color: 'var(--color-accent)' }}>AI venue index</span>
         </button>
 
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
@@ -170,6 +179,7 @@ export default function App() {
             {theme === 'light' ? <Moon size={ICON} /> : <Sun size={ICON} />}
             {theme === 'light' ? 'Dark' : 'Light'}
           </button>
+          {account && <AccountBar account={account} active={url.view === 'account'} open={nav('account')} />}
         </div>
       </div>
     </div>
@@ -239,6 +249,7 @@ export default function App() {
     openDetail,
     openSeries,
     trackedCount,
+    storedWhere: account?.user ? 'kept in your account' : 'stored in this browser only',
     costs,
     setCost,
   };
@@ -247,6 +258,7 @@ export default function App() {
     <>
       {header}
       <IssueBanner issues={data.issues} />
+      {account?.user && syncState?.deviceProfile && <ProfileNotice profile={syncState.deviceProfile} choose={store.chooseProfile} />}
       <div className="cg-shell">
         {url.view === 'browse' && (
           <Browse
@@ -265,6 +277,9 @@ export default function App() {
         {url.view === 'series' && <Series {...shared} id={url.seriesId} browse={nav('browse')} />}
         {url.view === 'compare' && <Compare {...shared} browse={nav('browse')} />}
         {url.view === 'watchlist' && <Watchlist {...shared} setWork={setWork} browse={nav('browse')} />}
+        {url.view === 'account' && (account
+          ? <Account account={account} unsent={syncState && Object.keys(syncState.queue).length} />
+          : <EmptyState kicker="No accounts" title="This copy has no sign-in."><p>Everything you follow is kept in this browser.</p></EmptyState>)}
         {url.view === 'papers' && <Papers {...shared} setWork={setWork} browse={nav('browse')} />}
       </div>
       <footer className="cg-shell cg-muted" style={{ fontSize: 11, padding: '32px 20px 40px', borderTop: '2px solid var(--color-divider)', marginTop: 40 }}>

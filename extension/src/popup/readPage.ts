@@ -1,4 +1,4 @@
-import { capturePage, type Snapshot } from '../capture';
+import { capturePage, withoutEmails, type Snapshot } from '../capture';
 
 /** Reads the tab the reader clicked on. A string is a message for them. */
 export async function readPage(): Promise<Snapshot | string> {
@@ -10,7 +10,7 @@ export async function readPage(): Promise<Snapshot | string> {
     const page = result?.result;
     if (!page) return unreadable;
     if (!/^https?:/.test(page.url)) return 'Only pages on the web can be a source, so this file was not used.';
-    return page.lines.length || page.jsonLd.length ? page : 'There is no text on this page to read. If it is still loading, wait and click the icon again.';
+    return page.lines.length || page.jsonLd.length ? withoutEmails(page) : 'There is no text on this page to read. If it is still loading, wait and click the icon again.';
   } catch {
     return unreadable;
   }

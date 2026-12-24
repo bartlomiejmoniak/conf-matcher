@@ -14,6 +14,10 @@ const base: UrlState = {
 const roundTrip = (s: UrlState): UrlState => parseHash(toHash(s));
 
 describe('hash round trip', () => {
+  it('keeps the account page', () => {
+    expect(roundTrip({ ...base, view: 'account' }).view).toBe('account');
+  });
+
   it('keeps the open series page', () => {
     expect(roundTrip({ ...base, view: 'series', seriesId: 'iclr' })).toMatchObject({ view: 'series', seriesId: 'iclr' });
   });

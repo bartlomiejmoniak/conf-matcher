@@ -121,3 +121,18 @@ export function capturePage(): Snapshot {
     headings,
   };
 }
+
+const EMAIL = /[\w.+%-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+/g;
+
+/** Quotes from the page end up in the export, and a signed-in page may greet its reader by address. */
+export function withoutEmails(page: Snapshot): Snapshot {
+  const clean = (s: string) => s.replace(EMAIL, '[email]');
+  return {
+    url: page.url,
+    title: clean(page.title),
+    heading: clean(page.heading),
+    jsonLd: page.jsonLd.map(clean),
+    lines: page.lines.map(clean),
+    headings: page.headings?.map((h) => ({ ...h, text: clean(h.text) })),
+  };
+}

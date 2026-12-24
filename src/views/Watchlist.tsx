@@ -14,7 +14,7 @@ interface Props extends ViewProps {
   browse: () => void;
 }
 
-export default function Watchlist({ follows, watched, data, work, costs, setCost, setWork, toggleFollow, openDetail, openSeries, browse }: Props) {
+export default function Watchlist({ follows, watched, data, work, costs, setCost, setWork, toggleFollow, openDetail, openSeries, browse, storedWhere }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const [costOpen, setCostOpen] = useState<string | null>(null);
   const { rows, missing } = watched;
@@ -24,8 +24,7 @@ export default function Watchlist({ follows, watched, data, work, costs, setCost
       <EmptyState kicker="Watchlist empty" title="Nothing followed yet.">
         <p>
           Hit <strong>Follow</strong> on any result to keep its countdown here, or follow a whole series to catch every
-          year. You can also track how each paper you send
-          it is going. All of it lives in this browser only — there is no account and nothing leaves the machine.
+          year. You can also track how each paper you send it is going. All of it is {storedWhere}.
         </p>
         <p><button type="button" className="btn btn-secondary" onClick={browse}>Back to browse</button></p>
       </EmptyState>
@@ -41,7 +40,7 @@ export default function Watchlist({ follows, watched, data, work, costs, setCost
     <div className="cg-in">
       <section className="cg-rule" style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap', padding: '20px 0 12px' }}>
         <h1 style={{ fontSize: 28, letterSpacing: '-0.02em', margin: 0 }}>Watchlist</h1>
-        <span className="cg-muted" style={{ fontSize: 12 }}>{rows.length} followed · stored in this browser only</span>
+        <span className="cg-muted" style={{ fontSize: 12 }}>{rows.length} followed · {storedWhere}</span>
       </section>
 
       {rows.map(({ venue: v, via }) => {

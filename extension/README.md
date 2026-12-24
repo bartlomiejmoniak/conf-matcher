@@ -11,6 +11,8 @@ Design and reasons: [`docs/superpowers/specs/2026-12-24-browser-extension-design
 - It reads a page only when you click, and has no standing access to any site.
 - It makes no network requests. Its content security policy forbids them, and the data and fonts are bundled.
 - It stores nothing. Closing the popup discards what was read.
+- An export quotes the text around each date you ticked, with email addresses removed. Read it before you pass it on, above
+  all if you were signed in to the site.
 - It can mark its icon on conference pages Confgraph knows. The browser does the matching, and the extension is not told which page you are on.
   - **Chrome, Edge:** off until you switch it on in the popup.
   - **Firefox:** a button in the address bar, always on, with no permission.

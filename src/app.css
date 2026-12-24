@@ -216,3 +216,14 @@ button.cg-pill:hover { border-color: var(--color-accent); }
   .cg-row { grid-template-columns: 72px 1fr; }
   .cg-actions { grid-column: 2; flex-direction: row; flex-wrap: wrap; }
 }
+
+.cg-header { position: sticky; top: 0; z-index: 20; background: var(--color-bg); }
+.cg-header-row { display: flex; align-items: center; gap: 12px; padding: 12px 20px; width: 100%; box-sizing: border-box; }
+
+/* On a phone the buttons take two or three lines, too many to keep on screen while reading. */
+@media (max-width: 640px) {
+  .cg-header { position: static; }
+  .cg-header-row { flex-wrap: wrap; padding: 8px 0; }
+  .cg-header-row > div { margin-left: 0 !important; }
+  .cg-tagline { display: none; }
+}

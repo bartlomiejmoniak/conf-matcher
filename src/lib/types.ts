@@ -159,4 +159,4 @@ export interface Filters {
 }
 
 export type SortKey = 'fit' | 'deadline' | 'ranking' | 'acceptance';
-export type View = 'browse' | 'detail' | 'series' | 'compare' | 'watchlist' | 'papers';
+export type View = 'browse' | 'detail' | 'series' | 'compare' | 'watchlist' | 'papers' | 'account';
