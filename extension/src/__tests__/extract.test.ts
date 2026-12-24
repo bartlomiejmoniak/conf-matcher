@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import taxonomy from '../../../data/taxonomy.json';
 import type { Taxonomy } from '../../../src/lib/types';
-import { extract, isForAuthors, withYear } from '../extract';
+import { extract, withYear } from '../extract';
+import { isForAuthors } from '../labels';
 import type { Snapshot } from '../capture';
-import { fixture } from './page';
+import { captureHtml, fixture } from './page';
 
 const tax = taxonomy as unknown as Taxonomy;
 const page = (lines: string[], extra: Partial<Snapshot> = {}): Snapshot =>
@@ -207,4 +208,112 @@ describe('whole pages', () => {
     expect(extract(fixture('definition-cards'), tax).deadlines.map((d) => [d.stage, d.date])).toEqual([
       ['Abstract', '2028-01-20'], ['Paper', '2028-01-27'], ['Notification', '2028-04-02'], ['Camera-ready', '2028-05-05'], ['Deadline', '2028-02-09'],
     ]));
+});
+
+// ── from the independent review: ordinary wordings that used to give confident wrong dates ──
+describe('announcements are not deadlines', () => {
+  it.each([
+    ['Dec 15, 2026 - Paper deadline extended to January 20, 2027!', '2027-01-20'],
+    ['Nov 2, 2026: Paper submission deadline extended to Nov 23, 2026', '2026-11-23'],
+    ['Dec 1, 2026: The paper submission deadline is Jan 20, 2027', '2027-01-20'],
+  ])('does not take the posting date in "%s"', (line, date) =>
+    expect(read(line).deadlines).toMatchObject([{ stage: 'Paper', date, extendedFrom: null }]));
+  it('does not use the posting date when no new date is given', () =>
+    expect(chain('Dec 15, 2026: The paper deadline has been extended by one week')).toEqual([]));
+  it('needs extension wording between two dates to pair them', () =>
+    expect(read('Paper submission (extended): Jan 20, 2027, Jan 30, 2027').deadlines.map((d) => d.extendedFrom)).toEqual([null, null]));
+});
+
+describe('"extended" that is not an extension', () => {
+  it.each([
+    'Extended abstract submission: January 20, 2027',
+    'Paper submission deadline: January 27, 2027 (no extensions will be granted)',
+    'Paper submission: January 27, 2027. The deadline will not be extended.',
+    'Paper submission: January 27, 2027, without extension',
+  ])('%s', (line) => expect(read(line).deadlines[0]).toMatchObject({ extended: false }));
+});
+
+describe('only plain wording is the main paper deadline', () => {
+  it.each(['Full paper submission deadline', 'Regular papers due', 'ICLR 2027 paper submission', 'Deadline for submission of full papers', 'Submissions due by', 'PAPER SUBMISSION DEADLINE', 'Main conference paper submission'])(
+    '%s', (label) => expect(chain(`${label}: Jan 20, 2027`)).toEqual([['Paper', '2027-01-20']]));
+  it.each([
+    ['Short paper submission deadline', 'Short paper submission deadline'],
+    ['SHORT PAPER DEADLINE', 'SHORT PAPER DEADLINE'],
+    ['Revised papers due', 'Revised papers due'],
+    ['Artifact submission', 'Artifact submission'],
+    ['Paper reviews due', 'Paper reviews due'],
+    ['Copyright form submission', 'Copyright form submission'],
+    ['Paper withdrawal deadline', 'Paper withdrawal deadline'],
+    ['Video submission for accepted papers', 'Video submission for accepted papers'],
+    ['Round 2 paper submission', 'Paper (round 2)'],
+    ['Paper submission (cycle 2)', 'Paper (cycle 2)'],
+    ['Paper acceptance', 'Notification'],
+    ['Announcement of accepted papers', 'Notification'],
+  ])('%s is "%s"', (label, stage) => {
+    expect(chain(`${label}: Jan 20, 2027`)).toEqual([[stage, '2027-01-20']]);
+  });
+  it.each([
+    'Papers assigned to reviewers: Jan 20, 2027',
+    'Paper bidding: February 1 – 5, 2027',
+    'Accepted papers will be presented on July 19, 2027',
+    'Submission starts: December 1, 2026',
+    'Submission portal available from December 1, 2026',
+    'Dec 1, 2026: Paper submission instructions published',
+    'Papers published before November 1, 2026 are not eligible.',
+  ])('"%s" is no deadline', (line) => expect(chain(line)).toEqual([]));
+  it('ignores what a deadline merely includes', () =>
+    expect(chain('Full paper submission deadline, including technical appendices (supplemental materials): May 7, 2026')).toEqual([['Paper', '2026-05-07']]));
+  it('reads "paper and supplementary" as both', () =>
+    expect(chain('Paper Submission and Supplementary Material Deadline: Nov 16, 2026')).toEqual([['Paper', '2026-11-16'], ['Supplementary', '2026-11-16']]));
+  it('tells paper registration from event registration', () =>
+    expect([...chain('Paper registration: Jan 13, 2027'), ...chain('Registration deadline: June 1, 2027')].map((c) => c[0])).toEqual(['Paper registration', 'Registration']));
+});
+
+describe('the section and page a date sits under', () => {
+  const html = (body: string, title = 'CAV 2027') => extract(captureHtml(`<title>${title}</title><body>${body}</body>`), tax).deadlines.map((d) => d.stage);
+  it('applies a section heading until the next one', () =>
+    expect(html('<h1>CAV 2027</h1><h2>Workshops</h2><ul><li>Paper submission: April 20, 2027</li></ul><h2>Main conference</h2><p>Paper submission: January 20, 2027</p>')).toEqual(['Workshop submission', 'Paper']));
+  it('applies the round a section is about', () =>
+    expect(html('<h2>Cycle 2</h2><p>Paper submission: January 20, 2027</p><p>Notification: April 2, 2027</p>')).toEqual(['Paper (cycle 2)', 'Notification (cycle 2)']));
+  it.each(['Call for Tutorials', 'Tutorials'])('applies the subject of the page: %s', (h1) =>
+    expect(html(`<h1>${h1}</h1><h2>Important dates</h2><p>Submission deadline: January 15, 2027</p><p>Notification: February 10, 2027</p>`)).toEqual(['Tutorial submission', 'Tutorial notification']));
+  it('does not turn a conference called a workshop into a side event', () =>
+    expect(html('<h1>12th International Workshop on Forests</h1><p>Paper submission: January 15, 2027</p>', '12th International Workshop on Forests')).toEqual(['Paper']));
+});
+
+describe('tables with merged cells', () => {
+  const table = (rows: string) => extract(captureHtml(`<title>x</title><body><table>${rows}</table></body>`), tax).deadlines.map((d) => [d.stage, d.date]);
+  it('keeps columns in place under a cell that spans rows', () =>
+    expect(table('<tr><th>Track<th>Round<th>Abstract<th>Paper<th>Notification<tr><td rowspan=2>Main<td>1<td>Jan 13, 2027<td>Jan 20, 2027<td>Mar 1, 2027<tr><td>2<td>Apr 13, 2027<td>Apr 20, 2027<td>Jun 1, 2027')).toEqual([
+      ['Abstract (round 1)', '2027-01-13'], ['Paper (round 1)', '2027-01-20'], ['Notification (round 1)', '2027-03-01'],
+      ['Abstract (round 2)', '2027-04-13'], ['Paper (round 2)', '2027-04-20'], ['Notification (round 2)', '2027-06-01'],
+    ]));
+  it('reads two rows of headings together', () =>
+    expect(table('<tr><th colspan=2>Cycle 1<th colspan=2>Cycle 2<tr><th>Paper<th>Notification<th>Paper<th>Notification<tr><td>Jan 20, 2027<td>Mar 1, 2027<td>Apr 20, 2027<td>Jun 1, 2027')).toEqual([
+      ['Paper (cycle 1)', '2027-01-20'], ['Notification (cycle 1)', '2027-03-01'], ['Paper (cycle 2)', '2027-04-20'], ['Notification (cycle 2)', '2027-06-01'],
+    ]));
+  it('does not guess a column when the cells do not line up', () =>
+    expect(chain('Track | Abstract | Paper', 'Jan 13, 2027 | Jan 20, 2027')).toEqual([]));
+  it('does not name one row after another', () =>
+    expect(chain('Paper | TBA', 'Jan 20, 2027 |')).toEqual([]));
+});
+
+it('reads a dates-first list that has a label in front of it', () =>
+  expect(chain('Important dates for submission: 13 January 2027 – Abstract; 20 January 2027 – Full paper; 15 March 2027 – Notification')).toEqual([
+    ['Abstract', '2027-01-13'], ['Paper', '2027-01-20'], ['Notification', '2027-03-15'],
+  ]));
+
+describe('which event', () => {
+  const titled = (title: string, ...lines: string[]) => extract(page(lines, { title }), tax).event;
+  it('is not a discussion period or an earlier edition', () => {
+    expect(titled('CAV 2027', 'Author-reviewer discussion: Nov 12 – Nov 20, 2026')).toBeNull();
+    expect(titled('CAV 2027', 'Previous edition: July 26 – 29, 2026, Lisbon', 'Conference: July 19-23, 2027')).toMatchObject({ start: '2027-07-19' });
+    expect(titled('CAV 2027', 'July 26 – 29, 2026, Lisbon')).toBeNull();
+  });
+  it('is the one the page is about, when structured data lists several', () => {
+    const e = (name: string, m: string) => ({ '@type': 'Event', name, startDate: `2027-${m}-01`, endDate: `2027-${m}-05` });
+    const several = (title: string) => extract(page([], { title, jsonLd: [JSON.stringify([e('Summer School', '05'), e('CAV 2027', '07')])] }), tax).event;
+    expect(several('CAV 2027 | Home')).toMatchObject({ start: '2027-07-01' });
+    expect(several('News')).toBeNull();
+  });
 });

@@ -89,6 +89,9 @@ export async function build() {
   const colors = iconColors();
   rmSync(DIST, { recursive: true, force: true });
 
+  // React picks its development build by NODE_ENV, which a test runner sets to "test".
+  const mode = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
   await viteBuild({
     configFile: false,
     root: HERE,
@@ -105,6 +108,9 @@ export async function build() {
         output: { entryFileNames: '[name].js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]' },
       },
     },
+  }).finally(() => {
+    if (mode === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = mode;
   });
 
   mkdirSync(join(DIST, 'chrome/icons'));

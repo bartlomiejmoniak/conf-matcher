@@ -6,6 +6,8 @@ export interface Snapshot {
   jsonLd: string[];
   /** Visible text, one entry per line, table row or term with its definition. */
   lines: string[];
+  /** Section headings, with the position in `lines` where each stands. */
+  headings?: { at: number; level: number; text: string }[];
 }
 
 /** Crossed-out text sits between these, because that is how sites show a replaced deadline. */
@@ -24,13 +26,15 @@ export function capturePage(): Snapshot {
   let struck = 0;
   let inRow = 0;
   let termOpen = false;
+  const headings: { at: number; level: number; text: string }[] = [];
+  /** Per table, cells that reach down from an earlier row: by column, their text and rows left. */
+  const reaching = new Map<Element | null, Map<number, { text: string; left: number }>>();
 
   const flush = () => {
     const text = current
       .replace(/\s+/g, ' ')
       .replace(/\uE000( ?)\uE001/g, '$1')
       .replace(/\uE001( ?)\uE000/g, '$1')
-      .replace(/( ?\| ?)+$/, '')
       .trim();
     current = '';
     if (text && lines.length < 5000) lines.push(text.slice(0, 2000));
@@ -57,26 +61,53 @@ export function capturePage(): Snapshot {
 
     const strikes = /^(S|DEL|STRIKE)$/.test(tag) || `${style.textDecorationLine} ${style.textDecoration}`.includes('line-through');
     // A row holding lists, headings or tables is page layout, not a row of data.
-    const row = tag === 'TR' && !el.querySelector('table,ul,ol,dl,h1,h2,h3,h4') && (el.textContent ?? '').length < 400;
-    const cell = inRow > 0 && (tag === 'TD' || tag === 'TH');
+    const row = tag === 'TR' && !inRow && !el.querySelector('table,ul,ol,dl,h1,h2,h3,h4') && (el.textContent ?? '').length < 400;
     const inline = INLINE.test(style.display);
     const block = !inRow && !inline;
 
     if (tag === 'DD' && termOpen) current += ' | ';
     else if (block) flush();
-    else if (!inline && !cell) current += ' ';
-    if (row) inRow++;
+    else if (!inline) current += ' ';
     if (strikes) struck++;
+    const headingAt = /^H[1-6]$/.test(tag) ? lines.length : -1;
 
-    for (const child of Array.from(el.childNodes)) walk(child);
+    if (row) {
+      // Merged cells are written out in every row and column they cover, so that columns stay in place.
+      const table = el.closest('table');
+      const down = reaching.get(table) ?? new Map<number, { text: string; left: number }>();
+      reaching.set(table, down);
+      const cells: string[] = [];
+      const carried = () => {
+        for (let c = down.get(cells.length); c && c.left > 0; c = down.get(cells.length)) {
+          c.left--;
+          cells.push(c.text);
+        }
+      };
+      inRow++;
+      for (const cell of Array.from((el as HTMLTableRowElement).cells)) {
+        carried();
+        current = '';
+        walk(cell);
+        const text = current.replace(/\|/g, '/').trim();
+        const rows = Math.min(cell.rowSpan || 1, 50) - 1;
+        for (let n = Math.min(cell.colSpan || 1, 20); n > 0; n--) {
+          down.set(cells.length, { text, left: rows });
+          cells.push(text);
+        }
+      }
+      carried();
+      inRow--;
+      current = cells.some(Boolean) ? cells.join(' | ') : '';
+    } else {
+      for (const child of Array.from(el.childNodes)) walk(child);
+    }
 
     if (strikes) struck--;
-    if (row) inRow--;
-    if (cell) current += ' | ';
-    else if (tag === 'DT' && el.nextElementSibling?.tagName === 'DD') termOpen = true;
+    if (tag === 'DT' && el.nextElementSibling?.tagName === 'DD') termOpen = true;
     else if (block) flush();
     else if (!inline) current += ' ';
     if (tag === 'DD') termOpen = false;
+    if (headingAt >= 0 && lines.length > headingAt) headings.push({ at: headingAt, level: Number(tag[1]), text: lines.slice(headingAt).join(' ') });
   };
 
   if (document.body) walk(document.body);
@@ -87,5 +118,6 @@ export function capturePage(): Snapshot {
     heading: (document.querySelector('h1')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
     jsonLd: Array.from(document.querySelectorAll('script[type="application/ld+json"]'), (s) => s.textContent ?? ''),
     lines,
+    headings,
   };
 }

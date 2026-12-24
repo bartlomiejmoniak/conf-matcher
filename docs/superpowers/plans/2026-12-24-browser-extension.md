@@ -70,7 +70,7 @@
 
 **Produces:** `buildProposal(input): Proposal`, `cleanUrl(url): string`
 
-- [ ] Tests: the export goes into a temp copy of `data/` and the real `scripts/validate.mjs` exits 0; `date` is intact after an extension; `verifiedOn` moves only on full coverage; new records list what is missing and match the schema otherwise; `cleanUrl` drops fragment, credentials, `utm_*` and session parameters and keeps `?id=5`.
+- [ ] Tests: the export goes into a temp copy of `data/` and the real `scripts/validate.mjs` exits 0; `date` is intact after an extension; `verifiedOn` moves only on full coverage; new records list what is missing and match the schema otherwise; `cleanUrl` drops fragment, credentials, session parts and every parameter outside a short allow-list, and keeps `?id=5`.
 - [ ] Fail, implement, pass, commit.
 
 ### Task 5: Popup, icon, build

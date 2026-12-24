@@ -6,6 +6,8 @@ import { utc } from '../../src/lib/dates';
 import type { LocationFormat, Taxonomy } from '../../src/lib/types';
 import { STRUCK_CLOSE, STRUCK_OPEN, type Snapshot } from './capture';
 import { findDates, isoDate, type FoundDate } from './dates';
+import { pageYear } from './identify';
+import { classify, labelOf, subjectOf, UNNAMED, type Named } from './labels';
 
 export type Method = 'structured data' | 'date rule';
 
@@ -49,84 +51,14 @@ export function withYear(d: FoundDeadline, year: number): FoundDeadline {
   return { ...d, date, extendedFrom: from && date && from < date ? from : null };
 }
 
-// ── labels ──────────────────────────────────────────────────────────────────
-
-/** What is due. First match wins, so the order settles "abstract submission" and "paper notification". */
-const KINDS: [RegExp, string][] = [
-  [/\bopens?\b|opening/i, 'opens'],
-  [/rebuttal|author response/i, 'Rebuttal closes'],
-  [/\breviews?\s+(?:are\s+)?(?:released|available|sent|out\b|to authors)/i, 'Reviews released'],
-  [/camera.?ready|\bfinal\s+(?:versions?|papers?|manuscripts?|submissions?)/i, 'Camera-ready'],
-  [/notif|\bdecisions?\b|acceptance announce/i, 'Notification'],
-  [/proposals?\b/i, 'Proposals'],
-  [/nominations?\b/i, 'Nominations'],
-  [/intent to submit/i, 'Intent to submit'],
-  [/supplement|appendi/i, 'Supplementary'],
-  [/\babstracts?\b/i, 'Abstract'],
-  [/early.?bird|early registration/i, 'Early registration'],
-  [/author registration/i, 'Author registration'],
-  [/registration|\bregister\b/i, 'Registration'],
-  [/\bpapers?\b|\bsubmissions?\b|\bsubmit\b|manuscript (?:submission|deadline|due)/i, 'Paper'],
-  [/\bdeadline\b|\bdue\b|closing date/i, 'Deadline'],
-];
-/** Who it is for, when that is not everyone who submits a main-track paper. */
-const TRACKS: [RegExp, string][] = [
-  [/workshops?/i, 'Workshop'],
-  [/tutorials?/i, 'Tutorial'],
-  [/\bdemos?\b|demonstrations?/i, 'Demo'],
-  [/doctoral(?: consortium| symposium)?|consortium/i, 'Doctoral consortium'],
-  [/\bstudents?\b/i, 'Student'],
-  [/\bposters?\b/i, 'Poster'],
-  [/special sessions?/i, 'Special session'],
-  [/challenges?|competitions?/i, 'Competition'],
-  [/late.?breaking/i, 'Late-breaking'],
-  [/industr(?:y|ial)(?: track)?/i, 'Industry track'],
-  [/\bawards?\b/i, 'Award'],
-  [/travel(?: grants?)?|scholarships?/i, 'Travel grant'],
-  [/\bvisa\b/i, 'Visa letter'],
-  [/hotels?|accommodation/i, 'Hotel booking'],
-  [/sponsor(?:ship)?s?/i, 'Sponsorship'],
-  [/volunteers?/i, 'Volunteer'],
-  [/(?:early|desk).?reject/i, 'Early-reject'],
-];
-
-/** A deadline the page names only as "deadline". The reader says which it is. */
-export const UNNAMED = 'Deadline';
-export const AUTHOR_STAGES = ['Abstract', 'Paper', 'Supplementary', 'Reviews released', 'Rebuttal closes', 'Notification', 'Camera-ready', 'Author registration'];
-/** The rest are real deadlines too, but not ones that decide when to submit a paper. */
-export const isForAuthors = (stage: string): boolean => AUTHOR_STAGES.includes(stage) || stage === 'Intent to submit';
-
-interface Named {
-  label: string;
-  /** Why this cannot be a deadline, although it names something. */
-  problem?: string;
-  at: number;
-  end: number;
-}
-
-/** The deadline a piece of text names. "Call for papers" names a page, not a date. */
-export function classify(text: string): Named | null {
-  const masked = text.replace(/call for (?:papers|submissions|abstracts|proposals)/gi, (m) => ' '.repeat(m.length));
-  const first = (list: [RegExp, string][]) => {
-    for (const [re, name] of list) {
-      const m = re.exec(masked);
-      if (m) return { name, words: m[0], at: m.index, end: m.index + m[0].length };
-    }
-    return null;
-  };
-  const kind = first(KINDS);
-  const track = first(TRACKS);
-  if (!kind && !track) return null;
-  const at = Math.min(kind?.at ?? Infinity, track?.at ?? Infinity);
-  const end = Math.max(kind?.end ?? 0, track?.end ?? 0);
-  if (kind?.name === 'opens') return { label: '', problem: 'Marks an opening, not a deadline', at, end };
-  if (!kind) return { label: '', problem: 'Does not say what is due', at, end };
-  if (!track) return { label: kind.name, at, end };
-  const due = kind.name === 'Paper' ? 'submission' : kind.name.toLowerCase();
-  return { label: `${track.name} ${due}`, at, end };
-}
-
 const EXTENDED = /\bextend|\bextension|postponed|new deadline/i;
+/** "Extended abstract" is a kind of paper, and "no extensions" is the opposite of one. */
+const isExtended = (text: string): boolean =>
+  EXTENDED.test(
+    text
+      .replace(/\bextended\s+(?:abstracts?|versions?|summar(?:y|ies))/gi, ' ')
+      .replace(/\b(?:no|not|without|never|nor|cannot|won['’]t)\b[^.;|]{0,40}?\b(?:further\s+)?(?:extend\w*|extension\w*|postponed)/gi, ' '),
+  );
 const DUE = /deadline|\bdue\b|submi|notif|no later|until/i;
 
 // ── lines ───────────────────────────────────────────────────────────────────
@@ -154,8 +86,7 @@ function readLine(marked: string): Line {
 }
 
 interface Group {
-  label: string;
-  problem?: string;
+  named: Named;
   dates: Line['dates'];
   /** The part of the line that speaks about these dates. */
   region: string;
@@ -165,40 +96,55 @@ interface Group {
 const splitPoint = (segment: string, at: number): number =>
   Math.max(...[';', '|', ',', '.', ')'].map((c) => segment.lastIndexOf(c, at - 1) + 1)) || at;
 
-/** Pairs each date in a line with the label beside it. null when the line names no deadline. */
-function groupsIn({ text, dates }: Line): Group[] | null {
-  if (!dates.length) return null;
-  const before = dates.map((d, i) => {
-    const from = i ? dates[i - 1]!.end : 0;
-    const segment = text.slice(from, d.start);
-    const found = classify(segment);
-    if (!found) return null;
-    const far = segment.length - found.end > 40 && !DUE.test(segment);
-    return far ? null : { ...found, split: from + splitPoint(segment, found.at), segment };
-  });
+/** The words right before a date that make it the date meant: "extended to", "deadline is", "due:". */
+const LEADS_IN = /(?:\b(?:to|until|till|is|by|on|now|due)|:)\s*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s*)?$/i;
+const MOVED = /\b(?:has|have|had|was|were|is|are|been)\s+(?:\w+\s+)?(?:extended|postponed)|(?:extended|postponed)\s+by\b/i;
 
-  if (before[0]) {
-    const groups: (Group & { from: number })[] = [];
-    for (const [i, d] of dates.entries()) {
-      const b = before[i];
-      const last = groups[groups.length - 1];
-      const continues = last && (!b || ((b.label === last.label || b.label === UNNAMED) && EXTENDED.test(b.segment)));
-      if (continues) last.dates.push(d);
-      else groups.push({ label: b!.label, problem: b!.problem, dates: [d], region: '', from: i ? b!.split : 0 });
+/** Pairs each date in a line with the label beside it. null when the line names no deadline. */
+function groupsIn(line: Line): Group[] | null {
+  const { text } = line;
+  let { dates } = line;
+  if (!dates.length) return null;
+  const after = (i: number) => text.slice(dates[i]!.end, dates[i + 1]?.start ?? text.length);
+
+  // "20 January – Abstract; 27 January – Paper": every date is followed by a dash or colon and its label.
+  const datesFirst = dates.length > 1 && dates.every((_, i) => /^\s*[-–—:]/.test(after(i)) && classify(after(i), 'after'));
+  if (!datesFirst) {
+    // "Dec 15: Paper deadline extended to January 20": the first date is when the news was posted.
+    if (dates.length > 1 && !classify(text.slice(0, dates[0]!.start)) && classify(after(0)) && LEADS_IN.test(after(0))) dates = dates.slice(1);
+
+    const before = dates.map((d, i) => {
+      const from = i ? dates[i - 1]!.end : dates === line.dates ? 0 : line.dates[0]!.end;
+      const segment = text.slice(from, d.start);
+      const named = classify(segment);
+      if (!named) return null;
+      const far = segment.length - named.end > 40 && !DUE.test(segment);
+      return far ? null : { named, split: from + splitPoint(segment, named.at), segment };
+    });
+    if (before[0]) {
+      const groups: (Group & { from: number })[] = [];
+      for (const [i, d] of dates.entries()) {
+        const b = before[i];
+        const last = groups[groups.length - 1];
+        const repeats = b && last && [labelOf(last.named), UNNAMED].includes(labelOf(b.named));
+        if (last && (!b || (repeats && isExtended(b.segment)))) last.dates.push(d);
+        else groups.push({ named: b!.named, dates: [d], region: '', from: i ? b!.split : 0 });
+      }
+      return groups.map((g, i) => ({ ...g, region: text.slice(g.from, groups[i + 1]?.from) }));
     }
-    return groups.map((g, i) => ({ ...g, region: text.slice(g.from, groups[i + 1]?.from) }));
   }
 
-  // Dates written first: "Jan 20: Abstract; Jan 27: Paper".
   const groups: Group[] = [];
   let waiting: Line['dates'] = [];
   let from = 0;
   for (const [i, d] of dates.entries()) {
     waiting.push(d);
+    const segment = after(i).slice(0, 80);
+    const named = classify(segment, 'after');
+    if (!named) continue;
     const next = dates[i + 1]?.start ?? text.length;
-    const found = classify(text.slice(d.end, next).slice(0, 80));
-    if (!found) continue;
-    groups.push({ label: found.label, problem: found.problem, dates: waiting, region: text.slice(from, next) });
+    const news = MOVED.test(segment) ? { ...named, problem: 'Looks like the date of an announcement' } : named;
+    groups.push({ named: news, dates: waiting, region: text.slice(from, next) });
     waiting = [];
     from = next;
   }
@@ -213,7 +159,7 @@ const isBare = (l: Line): boolean => {
   for (const d of [...l.dates].reverse()) rest = rest.slice(0, d.start) + rest.slice(d.end);
   return rest.trim().length < 40;
 };
-const labelLine = (l: Line | undefined): Named | null => (l && !l.dates.length && l.text.length < 80 ? classify(l.text) : null);
+const labelLine = (l: Line | undefined): Named | null => (l && !l.dates.length && !l.text.includes('|') && l.text.length < 80 ? classify(l.text) : null);
 
 /** Cells of a table row with where each begins. Capture writes rows as "a | b | c". */
 function cellsOf(text: string): { text: string; from: number }[] {
@@ -225,27 +171,44 @@ function cellsOf(text: string): { text: string; from: number }[] {
   });
 }
 
-/** Dates under column headings such as "Abstract | Paper". null when the row carries the label itself. */
-function groupsByColumn(line: Line, header: Line | undefined): { groups: Group[]; headings: string[] } | null {
-  if (!header || !line.dates.length) return null;
-  const [cells, heads] = [cellsOf(line.text), cellsOf(header.text)];
-  if (cells.length < 2 || cells.length > heads.length) return null;
-  const groups: Group[] = [];
-  const headings: string[] = [];
-  let specific = false;
+type Columns = { groups: Group[]; headings: string[] };
+
+/**
+ * Dates under column headings such as "Abstract | Paper". null when the headings name no deadline,
+ * 'unclear' when they do but the cells do not line up with them.
+ */
+function groupsByColumn(line: Line, headers: Line[]): Columns | 'unclear' | null {
+  if (!headers.length || !line.dates.length) return null;
+  const cells = cellsOf(line.text);
+  const heads = headers.map((h) => cellsOf(h.text));
+  const headingAt = (i: number) => [...new Set(heads.map((h) => h[i]?.text ?? ''))].filter(Boolean).join(' ');
+  const width = Math.max(...heads.map((h) => h.length));
+  const specific = (i: number) => {
+    const named = classify(headingAt(i));
+    return named && labelOf(named) !== UNNAMED && !named.problem;
+  };
+  if (cells.length < 2 || heads.some((h) => h.length !== cells.length)) {
+    const named = Array.from({ length: width }, (_, i) => i).filter(specific).length;
+    return named > 1 ? 'unclear' : null;
+  }
+
+  const datesOf = (cell: { text: string; from: number }) => line.dates.filter((d) => d.start >= cell.from && d.start <= cell.from + cell.text.length + 1);
+  // Cells before the first date say which row this is. A lone number is what its heading counts: "Round | 2".
+  const firstDate = cells.findIndex((c) => datesOf(c).length > 0);
+  const head = cells.slice(0, firstDate).map((c, i) => (/^\d+$/.test(c.text) ? `${headingAt(i)} ${c.text}` : c.text)).join(' ');
+  const columns: Columns = { groups: [], headings: [] };
+  let any = false;
   for (const [i, cell] of cells.entries()) {
-    const dates = line.dates.filter((d) => d.start >= cell.from && d.start <= cell.from + cell.text.length + 1);
+    const dates = datesOf(cell);
     if (!dates.length) continue;
-    const heading = heads[i]!.text;
-    const column = classify(heading);
-    if (column && column.label !== UNNAMED) specific = true;
-    const head = i > 0 && !line.dates.some((d) => d.start < cells[1]!.from) ? cells[0]!.text : '';
+    const heading = headingAt(i);
+    if (specific(i)) any = true;
     const named = classify(`${head} ${heading}`) ?? classify(cell.text);
     if (!named) continue;
-    groups.push({ label: named.label, problem: named.problem, dates, region: `${head} ${heading} ${cell.text}` });
-    headings.push(heading);
+    columns.groups.push({ named, dates, region: `${head} ${heading} ${cell.text}` });
+    columns.headings.push(heading);
   }
-  return specific ? { groups, headings } : null;
+  return any ? columns : null;
 }
 
 // ── timezone and hour ───────────────────────────────────────────────────────
@@ -305,10 +268,10 @@ const clip = (text: string, around = 0): string => {
 type Picked = Pick<FoundDeadline, 'date' | 'monthDay' | 'extendedFrom' | 'extendedFromMonthDay' | 'extended'> & { note: string | null };
 
 /** Reads one label's dates. A string is the reason they cannot be used. */
-function pick(group: Group): Picked[] | string {
-  if (group.problem) return group.problem;
+function pick(group: Group, text: string): Picked[] | string {
+  if (group.named.problem) return group.named.problem;
   if (group.dates.some((d) => d.ambiguous)) return 'Day and month could be either way round';
-  const extended = EXTENDED.test(group.region);
+  const extended = isExtended(group.region);
   const live = group.dates.filter((d) => !d.struck);
   const old = group.dates.find((d) => d.struck);
   if (!live.length) return 'Crossed out, with no new date beside it';
@@ -330,77 +293,116 @@ function pick(group: Group): Picked[] | string {
   if (live.length === 1 && first!.endMonthDay) {
     const last = { iso: first!.endIso ?? null, monthDay: first!.endMonthDay };
     if (extended && /\bfrom\b/i.test(group.region)) return [replaced(first, last)];
-    if (/notification$/i.test(group.label)) return 'A period, not a single date';
+    if (group.named.kind === 'Notification') return 'A period, not a single date';
     return [{ ...replaced(old, last), note: 'The page gives a period; this is its last day.' }];
   }
   if (live.some((d) => d.endMonthDay)) return 'Several periods under one label';
-  if (live.length === 2 && extended && !old) {
-    const inOrder = (first!.iso ?? first!.monthDay) <= (second!.iso ?? second!.monthDay);
-    return [inOrder ? replaced(first, second!) : replaced(second, first!)];
+  if (live.length === 2 && !old && isExtended(text.slice(first!.end, second!.start))) {
+    return [replaced(first, second!)];
   }
   return live.map((d) => replaced(live.length === 1 ? old : undefined, d));
 }
 
-function readDeadlines(lines: Line[], taxonomy: Taxonomy, unused: Extraction['unused']): { deadlines: FoundDeadline[]; labelled: Set<number> } {
+/** The headings a line stands under, nearest first, then the page's own. */
+function subjectAt(page: Snapshot): (line: number) => (n: Named) => Named {
+  const headings = page.headings ?? [];
+  const own = [page.heading, page.title].map(subjectOf);
+  return (line) => {
+    const above = [];
+    let level = 7;
+    for (const h of headings.filter((x) => x.at <= line).reverse()) {
+      if (h.level >= level) continue;
+      level = h.level;
+      above.push(subjectOf(h.text));
+    }
+    const main = above.findIndex((s) => s.main);
+    const near = main < 0 ? [...above, ...own] : above.slice(0, main);
+    const track = near.find((s) => s.track)?.track ?? null;
+    const round = near.find((s) => s.round)?.round ?? null;
+    return (n) => (n.own || n.kind === '' ? n : { ...n, track: n.track ?? track, round: n.round ?? round });
+  };
+}
+
+function readDeadlines(page: Snapshot, lines: Line[], taxonomy: Taxonomy, unused: Extraction['unused']): { deadlines: FoundDeadline[]; labelled: Set<number> } {
   const deadlines: FoundDeadline[] = [];
   const labelled = new Set<number>();
   const fallback = pageZone(lines, taxonomy);
   const unknown = taxonomy.timezones.unstated[0] ?? taxonomy.timezones.default;
+  const subject = subjectAt(page);
 
   const bare = lines.flatMap((l, i) => (isBare(l) && !groupsIn(l) ? [{ i, above: labelLine(lines[i - 1]), below: labelLine(lines[i + 1]) }] : []));
   const lean = bare.filter((b) => b.above && !b.below).length - bare.filter((b) => b.below && !b.above).length;
   const besideOf = new Map(bare.map((b) => [b.i, b]));
-  let header: Line | undefined;
+  let headers: Line[] = [];
+  let inBody = false;
+
+  const add = (found: FoundDeadline) => {
+    const twin = deadlines.findIndex((d) => d.stage === found.stage && d.date === found.date && d.monthDay === found.monthDay);
+    const old = deadlines[twin];
+    if (!old) deadlines.push(found);
+    // Said twice: keep the fuller statement.
+    else if ((!old.extendedFrom && found.extendedFrom) || (old.timezone === unknown && found.timezone !== unknown)) {
+      deadlines[twin] = { ...found, extendedFrom: found.extendedFrom ?? old.extendedFrom, extendedFromMonthDay: found.extendedFromMonthDay ?? old.extendedFromMonthDay, extended: found.extended || old.extended };
+    }
+  };
 
   for (const [i, line] of lines.entries()) {
     const inTable = line.text.includes('|');
+    if (!inTable) {
+      headers = [];
+      inBody = false;
+    }
     if (!line.dates.length) {
-      header = inTable ? (header ?? line) : undefined;
+      // "Paper | TBA" is a row whose date is not known yet, not a heading.
+      if (inTable && cellsOf(line.text).some((c) => /^(?:tb[acd]|to be (?:announced|determined|confirmed)|coming soon|n\/a|[-–—?]+)\b|^[-–—?]+$/i.test(c.text))) inBody = true;
+      if (inTable && !inBody) headers.push(line);
       continue;
     }
-    if (!inTable) header = undefined;
-    const byColumn = groupsByColumn(line, header);
-    let groups = byColumn?.groups ?? groupsIn(line);
+    inBody = inTable;
+    const columns = groupsByColumn(line, headers);
+    if (columns === 'unclear') {
+      labelled.add(i);
+      unused.push({ excerpt: clip(line.text), reason: 'The table’s cells do not line up with its headings' });
+      continue;
+    }
+    let groups = columns?.groups ?? groupsIn(line);
     let excerpt = line.text;
     if (!groups) {
       const beside = besideOf.get(i);
       if (!beside || (!beside.above && !beside.below)) continue;
       // "Deadline" on one side says less than a name on the other.
-      const named = [beside.above, beside.below].filter((n) => n && n.label !== UNNAMED);
-      if (beside.above && beside.below && lean === 0 && named.length !== 1) {
+      const clear = [beside.above, beside.below].filter((n) => n && labelOf(n) !== UNNAMED);
+      if (beside.above && beside.below && lean === 0 && clear.length !== 1) {
         labelled.add(i);
         unused.push({ excerpt: clip(line.text), reason: 'Could belong to the label above or below' });
         continue;
       }
-      const useAbove = beside.above && (!beside.below || (named.length === 1 ? named[0] === beside.above : lean > 0));
-      const label = (useAbove ? beside.above : beside.below)!;
+      const useAbove = beside.above && (!beside.below || (clear.length === 1 ? clear[0] === beside.above : lean > 0));
       const labelText = lines[useAbove ? i - 1 : i + 1]!.text;
       excerpt = useAbove ? `${labelText} | ${line.text}` : `${line.text} | ${labelText}`;
-      groups = [{ label: label.label, problem: label.problem, dates: line.dates, region: excerpt }];
+      groups = [{ named: (useAbove ? beside.above : beside.below)!, dates: line.dates, region: excerpt }];
     }
     labelled.add(i);
     for (const [n, g] of groups.entries()) {
-      const shown = byColumn ? `${byColumn.headings[n]}: ${clip(line.text, g.dates[0]!.start)}` : clip(excerpt, g.dates[0]!.start);
-      const picked = pick(g);
+      const shown = columns ? `${columns.headings[n]}: ${clip(line.text, g.dates[0]!.start)}` : clip(excerpt, g.dates[0]!.start);
+      const picked = pick(g, line.text);
       if (typeof picked === 'string') {
         unused.push({ excerpt: shown, reason: picked });
         continue;
       }
-      const zone = findZone(g.region, taxonomy) ?? findZone(line.text, taxonomy) ?? (byColumn && header ? findZone(header.text, taxonomy) : null) ?? fallback;
+      const zone = findZone(g.region, taxonomy) ?? findZone(line.text, taxonomy) ?? headers.map((h) => findZone(h.text, taxonomy)).find(Boolean) ?? fallback;
+      const named = subject(i)(g.named);
+      const stages = [named, ...(named.also ? [{ ...named, kind: named.also }] : [])].map(labelOf);
       for (const p of picked) {
-        const found: FoundDeadline = {
-          ...p,
-          stage: g.label,
-          timezone: zone?.label ?? unknown,
-          statedZone: zone?.stated ?? null,
-          note: [p.note, hourNote(g.region)].filter(Boolean).join(' ') || null,
-          excerpt: shown,
-        };
-        const twin = deadlines.findIndex((d) => d.stage === found.stage && d.date === found.date && d.monthDay === found.monthDay);
-        if (twin < 0) deadlines.push(found);
-        // Said twice: keep the fuller statement.
-        else if ((!deadlines[twin]!.extendedFrom && found.extendedFrom) || (deadlines[twin]!.timezone === unknown && found.timezone !== unknown)) {
-          deadlines[twin] = { ...found, extendedFrom: found.extendedFrom ?? deadlines[twin]!.extendedFrom, extendedFromMonthDay: found.extendedFromMonthDay ?? deadlines[twin]!.extendedFromMonthDay, extended: found.extended || deadlines[twin]!.extended };
+        for (const stage of stages) {
+          add({
+            ...p,
+            stage,
+            timezone: zone?.label ?? unknown,
+            statedZone: zone?.stated ?? null,
+            note: [p.note, hourNote(g.region)].filter(Boolean).join(' ') || null,
+            excerpt: shown,
+          });
         }
       }
     }
@@ -443,13 +445,27 @@ const FORMATS: [RegExp, LocationFormat][] = [[/Mixed/, 'hybrid'], [/Online/, 'vi
 // ── the page ────────────────────────────────────────────────────────────────
 
 const LONGEST_EVENT_DAYS = 14;
+const SAYS_EVENT = /\bconference\b|will be held|takes? place|to be held|\bsymposium\b/i;
+const NOT_THE_EVENT = /previous|\bpast\b|last year|earlier edition|discussion|\bperiod\b|\bphase\b|\bwindow\b|school|workshop|tutorial|rebuttal|review|bidding|registration|\bpc\b/i;
+
+const plainText = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** The event the page is about, when its structured data lists several. */
+function mainEvent(nodes: Json[], page: Snapshot): Json | null {
+  if (nodes.length < 2) return nodes[0] ?? null;
+  const about = ` ${plainText(`${page.title} | ${page.heading}`)} `;
+  const own = nodes.filter((n) => typeof n.name === 'string' && plainText(n.name) && about.includes(` ${plainText(n.name)} `));
+  return own.length === 1 ? own[0]! : null;
+}
 
 export function extract(page: Snapshot, taxonomy: Taxonomy): Extraction {
   const lines = page.lines.map(readLine);
   const unused: Extraction['unused'] = [];
   const x: Extraction = { deadlines: [], event: null, city: null, country: null, format: null, unused };
 
-  const node = eventsIn(page.jsonLd)[0];
+  const nodes = eventsIn(page.jsonLd);
+  const node = mainEvent(nodes, page);
+  if (nodes.length && !node) unused.push({ excerpt: `${nodes.length} events in the page’s structured data`, reason: 'It is not clear which one is this conference' });
   if (node) {
     const method = 'structured data' as const;
     const [start, end] = [day(node.startDate), day(node.endDate)];
@@ -466,22 +482,24 @@ export function extract(page: Snapshot, taxonomy: Taxonomy): Extraction {
     if (format) x.format = { value: format, excerpt: `eventAttendanceMode ${mode}`.slice(0, 200), method };
   }
 
-  const { deadlines, labelled } = readDeadlines(lines, taxonomy, unused);
+  const { deadlines, labelled } = readDeadlines(page, lines, taxonomy, unused);
   x.deadlines = deadlines;
 
+  const year = pageYear(page);
+  const ranges: { line: Line; date: FoundDate; sure: boolean }[] = [];
   for (const [i, line] of lines.entries()) {
     if (!line.dates.length || labelled.has(i)) continue;
     const range = line.dates.length === 1 ? line.dates[0]! : null;
     const days = range?.iso && range.endIso ? (utc(range.endIso) - utc(range.iso)) / 86_400_000 : 0;
-    const saysEvent = /conference dates?|main conference|will be held|takes? place|to be held/i.test(line.text);
-    if (range && !range.struck && days > 0 && days <= LONGEST_EVENT_DAYS && (i < 40 || saysEvent)) {
-      if (!x.event) {
-        x.event = { start: range.iso!, end: range.endIso!, excerpt: clip(line.text, range.start), method: 'date rule' };
-        continue;
-      }
-      if (x.event.start === range.iso && x.event.end === range.endIso) continue;
-      unused.push({ excerpt: clip(line.text, range.start), reason: 'Differs from the event dates found first' });
-    } else if (line.text.length < 160) unused.push({ excerpt: line.text, reason: 'No deadline named beside it' });
+    const sure = SAYS_EVENT.test(line.text);
+    const fits = range && !range.struck && days > 0 && days <= LONGEST_EVENT_DAYS && !NOT_THE_EVENT.test(line.text) && (year === null || range.iso!.startsWith(String(year)));
+    if (fits && (sure || (i < 40 && isBare(line)))) ranges.push({ line, date: range, sure });
+    else if (line.text.length < 160) unused.push({ excerpt: line.text, reason: 'No deadline named beside it' });
+  }
+  const best = ranges.find((r) => r.sure) ?? ranges[0];
+  if (!x.event && best) x.event = { start: best.date.iso!, end: best.date.endIso!, excerpt: clip(best.line.text, best.date.start), method: 'date rule' };
+  for (const r of ranges) {
+    if (r.date.iso !== x.event!.start || r.date.endIso !== x.event!.end) unused.push({ excerpt: clip(r.line.text, r.date.start), reason: 'Differs from the event dates used' });
   }
   return x;
 }

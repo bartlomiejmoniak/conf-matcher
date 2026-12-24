@@ -1,8 +1,9 @@
 /** Compares what a page says with a record. Each row is one thing the reader can confirm. */
 import { fmtDate, fmtRange } from '../../src/lib/dates';
-import { effectiveDate } from '../../src/lib/matching';
+import { editionYear, effectiveDate } from '../../src/lib/matching';
 import type { Deadline, Taxonomy, Venue } from '../../src/lib/types';
-import { classify, isForAuthors, UNNAMED, type Extraction, type FoundDeadline, type Method, type Sourced } from './extract';
+import type { Extraction, FoundDeadline, Method, Sourced } from './extract';
+import { isForAuthors, namesRound, recordedKind, UNNAMED } from './labels';
 
 export type Status = 'same' | 'change' | 'new' | 'correction' | 'needs year' | 'needs kind';
 
@@ -17,6 +18,8 @@ export interface Row {
   excerpt: string;
   method: Method | 'this page';
   note: string | null;
+  /** The page has not caught up with a recorded extension, so it does not confirm the record. */
+  stale?: boolean;
   /** Position in `Extraction.deadlines`, for a row that waits for a year or a kind. */
   found?: number;
   /** A deadline kept beside the record, since the site counts down to everything in it. */
@@ -36,7 +39,41 @@ export function applyRows(venue: Venue, rows: Row[]): Venue {
 const span = (date: string, extendedTo?: string | null): string =>
   extendedTo ? `${fmtDate(date)}, extended to ${fmtDate(extendedTo)}` : fmtDate(date);
 
-type Verdict = { status: Status; set?: Partial<Deadline>; note?: string } | string;
+type Verdict = { status: Status; set?: Partial<Deadline>; note?: string; stale?: boolean } | string;
+
+/** No deadline moves this far. A bigger gap means another edition, another round or a misread date. */
+const LONGEST_MOVE_DAYS = 120;
+const daysApart = (a: string, b: string): number => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
+
+/** The recorded deadlines that a found one may be about. */
+function entriesFor(found: FoundDeadline, venue: Venue): Deadline[] {
+  const onDate = (d: Deadline) => found.date !== null && [d.date, effectiveDate(d)].includes(found.date);
+  if (found.stage === UNNAMED) return venue.deadlines.filter(onDate);
+  // The data calls paper registration "Registration"; on a page that usually means attending.
+  if (found.stage === 'Registration') return venue.deadlines.filter((d) => onDate(d) && recordedKind(d.stage) === 'Paper registration');
+
+  const named = venue.deadlines.filter((d) => d.stage.toLowerCase() === found.stage.toLowerCase());
+  if (named.length) return named;
+  const kind = venue.deadlines.filter((d) => recordedKind(d.stage) === found.stage);
+  if (kind.length) return kind;
+  // The same deadline under another name: "Round 2", or the page's own wording for a paper.
+  const [round, about] = [namesRound(found.stage), recordedKind(found.stage)];
+  const paper = about === 'Paper' || /\bpapers?\b|manuscript/i.test(found.stage);
+  return venue.deadlines.filter((d) => {
+    if (!onDate(d)) return false;
+    const recorded = recordedKind(d.stage);
+    return (round && recorded === about) || (paper && (recorded === 'Paper' || (recorded === null && namesRound(d.stage))));
+  });
+}
+
+/** The record splits this kind of deadline into rounds, so adding one more would repeat a round. */
+const inRounds = (found: FoundDeadline, venue: Venue): boolean => {
+  const about = recordedKind(found.stage);
+  return venue.deadlines.some((d) => {
+    const recorded = recordedKind(d.stage);
+    return namesRound(d.stage) && (recorded === about || (recorded === null && about === 'Paper'));
+  });
+};
 
 /** What a page's date means for a recorded one. A string is the reason it cannot be used. */
 function judge(entry: Deadline, found: FoundDeadline & { date: string }, projected: boolean): Verdict {
@@ -49,6 +86,7 @@ function judge(entry: Deadline, found: FoundDeadline & { date: string }, project
     if (!lostOriginal) return { status: 'same' };
     return { status: 'correction', set: { date: extendedFrom, extendedTo: date, extensionNote }, note: 'Puts back the original date, which the record lost.' };
   }
+  if (Math.min(daysApart(date, recorded), daysApart(date, entry.date)) > LONGEST_MOVE_DAYS) return `It is more than four months from the recorded ${fmtDate(recorded)}`;
   if (projected) {
     const set = extendedFrom ? { date: extendedFrom, extendedTo: date, extensionNote } : { date, extendedTo: null, extensionNote: null };
     return { status: 'change', set, note: 'The recorded date was projected from earlier years, so it is replaced.' };
@@ -62,7 +100,7 @@ function judge(entry: Deadline, found: FoundDeadline & { date: string }, project
     };
   }
   if (entry.extendedTo) {
-    if (date === entry.date) return { status: 'same', note: 'The page still shows the original date.' };
+    if (date === entry.date) return { status: 'same', note: 'The page still shows the original date.', stale: true };
     if (date < entry.date) return 'It is earlier than the original date of an extended deadline';
     return { status: 'correction', set: { extendedTo: date, extensionNote }, note: 'Earlier than the recorded extension.' };
   }
@@ -76,11 +114,10 @@ function deadlineRows(x: Extraction, venue: Venue, taxonomy: Taxonomy, unused: E
   const rows: Row[] = [];
   const known = (zone: string) => !taxonomy.timezones.unstated.includes(zone);
   const projected = venue.source.confidence === 'projected';
+  const year = editionYear(venue);
 
   for (const [i, found] of x.deadlines.entries()) {
-    const entries = venue.deadlines.filter((d) =>
-      found.stage === UNNAMED ? found.date !== null && [d.date, effectiveDate(d)].includes(found.date) : classify(d.stage)?.label === found.stage,
-    );
+    const entries = entriesFor(found, venue);
     const base = {
       id: `d${i}`,
       excerpt: found.excerpt,
@@ -93,6 +130,14 @@ function deadlineRows(x: Extraction, venue: Venue, taxonomy: Taxonomy, unused: E
     const { date } = found;
     if (date === null) {
       rows.push({ ...base, status: 'needs year', from: entries.length === 1 ? span(entries[0]!.date, entries[0]!.extendedTo) : null, to: found.monthDay, note: join('The page gives no year.', found.note, zoneNote), apply: () => {} });
+      continue;
+    }
+    if (!entries.length && year !== null && Math.abs(Number(date.slice(0, 4)) - year) > 1) {
+      unused.push({ excerpt: found.excerpt, reason: `The year does not fit the ${year} edition` });
+      continue;
+    }
+    if (!entries.length && inRounds(found, venue)) {
+      unused.push({ excerpt: found.excerpt, reason: `The record has several rounds, and none matches this “${found.stage}”` });
       continue;
     }
     if (!entries.length && found.stage === UNNAMED) {
@@ -145,6 +190,7 @@ function deadlineRows(x: Extraction, venue: Venue, taxonomy: Taxonomy, unused: E
       from: span(entry.date, entry.extendedTo),
       to: span(after.date, after.extendedTo),
       note: join(verdict.note, found.note, zoneNote),
+      stale: verdict.stale,
       apply: edit(verdict.set ?? {}),
     });
     const zone = entry.timezone ?? taxonomy.timezones.default;

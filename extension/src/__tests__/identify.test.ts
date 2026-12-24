@@ -63,4 +63,15 @@ describe('identify by name', () => {
     expect(at(elsewhere, 'Workshop on Tiny Models', { lines: ['Held with the International Conference on Learning Representations 2027'] })).toBe('none'));
   it('proposes a new edition of a known series', () =>
     expect(at(elsewhere, 'International Conference on Learning Representations 2031')).toBe('iclr 2031'));
+  it('reads a two-digit year', () => {
+    expect(at(elsewhere, 'AAAI-28', { heading: 'The 42nd AAAI Conference on Artificial Intelligence (AAAI-28)' })).toBe('aaai 2028');
+    expect(at(elsewhere, 'AAAI-28', { heading: 'The 42nd AAAI Conference on Artificial Intelligence' })).toBe('aaai 2028');
+    expect(at('https://aaai.org/conference/aaai/aaai-28/', 'The AAAI Conference on Artificial Intelligence')).toBe('aaai 2028');
+  });
+  it('does not pick an edition when no year is known', () =>
+    expect(at(elsewhere, 'International Conference on Learning Representations')).toBe('none'));
+  it.each(['In conjunction with the', 'Co-located with the', 'Part of the', 'Held at the'])('refuses "%s …"', (words) =>
+    expect(at(elsewhere, 'EarthVision 2027', { lines: [`${words} IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) 2027`] })).toBe('none'));
+  it('needs the short name in the title when the full name is only in the text', () =>
+    expect(at(elsewhere, 'EarthVision 2027', { lines: ['IEEE/CVF Conference on Computer Vision and Pattern Recognition'] })).toBe('none'));
 });

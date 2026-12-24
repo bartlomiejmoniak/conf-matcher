@@ -42,6 +42,8 @@ describe('the built extension', () => {
       expect(code, f).not.toMatch(/\bXMLHttpRequest\b|sendBeacon|new WebSocket|EventSource|\bfetch\(/);
     }
   });
+  it('ships the production build of React', () =>
+    expect(readFileSync(join(DIST, 'chrome/popup.js'), 'utf8')).not.toMatch(/react-dom[-_]client\.development|Download the React DevTools/));
   it.each(['chrome', 'firefox'])('%s: every file the manifest names exists', (t) => {
     const m = manifest(t);
     const named = [...Object.values(m.icons), m.action.default_popup, ...Object.values(m.action.default_icon), m.background?.service_worker].filter(Boolean) as string[];

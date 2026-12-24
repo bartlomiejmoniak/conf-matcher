@@ -3,8 +3,9 @@ import { editionLabel, seriesLabel } from '../../../src/lib/series';
 import type { Series, Venue } from '../../../src/lib/types';
 import type { Snapshot } from '../capture';
 import { dataUpdated, series, taxonomy, venues } from '../data';
-import { AUTHOR_STAGES, extract, withYear } from '../extract';
+import { extract, withYear } from '../extract';
 import { identify, knownPages, pageYear } from '../identify';
+import { AUTHOR_STAGES } from '../labels';
 import { blankVenue, buildProposal, cleanUrl, confidenceRow, coversAll, fileName, newSeries } from '../proposal';
 import { canMark, isMarking, setMarking } from '../recognise';
 import { rowsFor, type Row } from '../rows';
@@ -84,6 +85,8 @@ function Review({ page }: { page: Snapshot }) {
   };
   const choose = (value: string) => {
     setChoice(value);
+    setYears({});
+    setKinds({});
     reset();
   };
   const toggle = (row: Row) => {
@@ -95,14 +98,35 @@ function Review({ page }: { page: Snapshot }) {
       return next.add(row.id);
     });
   };
+  // An answer replaces the control it came from, so focus goes to the row's checkbox.
+  const [answered, setAnswered] = useState<number | null>(null);
+  useEffect(() => {
+    if (answered === null) return;
+    const row = document.getElementById(`row-d${answered}`)?.closest('li');
+    (row?.querySelector<HTMLElement>('input:enabled, select') ?? document.getElementById(`undo-${answered}`))?.focus();
+    setAnswered(null);
+  }, [answered]);
   const giveYear = (row: Row, value: number) => {
     setYears((old) => ({ ...old, [row.found!]: value }));
-    setTicked((old) => new Set([...old].filter((t) => t !== row.id)));
+    reset();
+    setAnswered(row.found!);
   };
 
   const giveKind = (row: Row, value: string) => {
     setKinds((old) => ({ ...old, [row.found!]: value }));
     reset();
+    setAnswered(row.found!);
+  };
+  const answers = found.deadlines.flatMap((d, i) => {
+    const said = [kinds[i], years[i]].filter(Boolean).join(', ');
+    return said ? [{ i, text: `“${d.excerpt}”: you said ${said}.` }] : [];
+  });
+  const undo = (i: number) => {
+    const without = <T,>(old: Record<number, T>) => Object.fromEntries(Object.entries(old).filter(([k]) => Number(k) !== i)) as Record<number, T>;
+    setYears(without);
+    setKinds(without);
+    reset();
+    setAnswered(i);
   };
 
   const proposal = () => buildProposal({ base: base!, rows, ticked, url, now, dataUpdated, isNew: kind !== 'venue', series: made?.series ?? undefined });
@@ -190,6 +214,11 @@ function Review({ page }: { page: Snapshot }) {
               {renderRows(open.filter((r) => r.other))}
             </>
           )}
+          {answers.map((a) => (
+            <p key={a.i} className="px-hint">
+              {a.text} <button type="button" id={`undo-${a.i}`} className="btn btn-ghost px-add" aria-label={`Undo: ${a.text}`} onClick={() => undo(a.i)}>Undo</button>
+            </p>
+          ))}
           {settled.length > 0 && <p className="px-hint">Already the same: {settled.map((r) => r.label).join(', ')}.</p>}
         </section>
       )}
@@ -239,10 +268,12 @@ function RowItem({ row, ticked, disabled, onToggle, onYear, onKind }: { row: Row
   const waiting = row.status === 'needs year';
   const [month, day] = row.to.split('-').map(Number);
   const shown = waiting ? `${day} ${new Date(Date.UTC(2028, month! - 1, 1)).toLocaleString('en', { month: 'short', timeZone: 'UTC' })}, year not given` : row.to;
+  const [quoteId, noteId] = [`quote-${row.id}`, `note-${row.id}`];
+  const described = [row.method !== 'this page' && quoteId, row.note && noteId].filter(Boolean).join(' ') || undefined;
   return (
     <li>
       <label className="px-row">
-        <input type="checkbox" checked={ticked && !disabled} disabled={disabled || waiting || row.status === 'needs kind'} onChange={onToggle} />
+        <input id={`row-${row.id}`} type="checkbox" aria-describedby={described} checked={ticked && !disabled} disabled={disabled || waiting || row.status === 'needs kind'} onChange={onToggle} />
         <span>
           <span className="px-title"><strong>{row.label}</strong> <span className="tag tag-neutral">{STATUS[row.status]}</span></span>
           {row.from && <span className="px-from">Recorded: {row.from}</span>}
@@ -257,14 +288,14 @@ function RowItem({ row, ticked, disabled, onToggle, onYear, onKind }: { row: Row
       )}
       {row.status === 'needs kind' && (
         <div className="px-year">
-          <select className="input" aria-label="Which deadline is this?" value="" onChange={(e) => onKind(e.target.value)}>
+          <select className="input" aria-label={`Which deadline is ${row.to}?`} value="" onChange={(e) => onKind(e.target.value)}>
             <option value="" disabled>Choose…</option>
             {AUTHOR_STAGES.map((k) => <option key={k}>{k}</option>)}
           </select>
         </div>
       )}
-      {row.method !== 'this page' && <q>{row.excerpt}</q>}
-      {row.note && <span className="px-hint">{row.note}</span>}
+      {row.method !== 'this page' && <q id={quoteId}>{row.excerpt}</q>}
+      {row.note && <span id={noteId} className="px-hint">{row.note}</span>}
     </li>
   );
 }

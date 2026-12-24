@@ -4,6 +4,8 @@
  */
 import { localDate } from '../../src/lib/dates';
 import type { Deadline, Series, Venue } from '../../src/lib/types';
+import { series as knownSeries } from './data';
+import { isOwnPage } from './identify';
 import { applyRows, type Row } from './rows';
 
 export interface Proposal {
@@ -23,13 +25,18 @@ export interface Proposal {
   series?: Series;
 }
 
+/** Parts of an address that choose a page. Everything else after "?" is dropped, known tracker or not. */
+const PAGE_PARAMS = new Set('id page page_id p year conf conference confid event eventid track view show section tab lang'.split(' '));
+const PLAIN_VALUE = /^[\w.-]{1,24}$/;
+
 /** Drops what could identify the reader or their session. */
 export function cleanUrl(address: string): string {
   const url = new URL(address);
   url.hash = url.username = url.password = '';
-  url.pathname = url.pathname.replace(/;[^/]*/g, '');
-  const personal = /^(utm_|fbclid|gclid|msclkid|mc_|_ga|_gl|ref$|source$)|sess|^sid$|token|auth|^key$|apikey|signature|^sig$|passw|secret|ticket|e-?mail|user|login|invite/i;
-  for (const name of [...url.searchParams.keys()]) if (personal.test(name)) url.searchParams.delete(name);
+  // Sessions can also sit in the path: "/cfp;jsessionid=…" and ASP.NET's "/(S(…))/cfp".
+  url.pathname = url.pathname.replace(/;[^/]*/g, '').replace(/\/\((?:[A-Z]\([^)]*\))+\)(?=\/|$)/gi, '');
+  const kept = [...url.searchParams].filter(([name, value]) => PAGE_PARAMS.has(name.toLowerCase()) && PLAIN_VALUE.test(value));
+  url.search = new URLSearchParams(kept).toString();
   return url.href;
 }
 
@@ -38,21 +45,19 @@ export function coversAll(base: Venue, rows: Row[], ticked: Set<string>): boolea
   return (
     base.deadlines.length > 0 &&
     base.deadlines.every((d) => {
-      const own = rows.filter((r) => r.target === `deadline ${d.stage}` || r.target === `timezone ${d.stage}`);
-      const settled = (r: Row) => r.status === 'same' || ticked.has(r.id);
-      const dates = own.filter((r) => r.target.startsWith('deadline'));
-      return dates.some(settled) && own.filter((r) => r.target.startsWith('timezone')).every(settled);
+      const dates = rows.filter((r) => r.target === `deadline ${d.stage}`);
+      const zones = rows.filter((r) => r.target === `timezone ${d.stage}`);
+      const accepted = dates.some((r) => r.status !== 'same' && ticked.has(r.id));
+      const agrees = dates.length > 0 && dates.every((r) => r.status === 'same' && !r.stale);
+      return (accepted || agrees) && zones.every((r) => ticked.has(r.id));
     })
   );
 }
 
-const site = (url: string): string => new URL(url).hostname.replace(/^www\.|\.$/g, '');
-
-/** Offers "confirmed" for a projected or provisional record, on the conference's own site only. */
+/** Offers "confirmed" for a projected or provisional record, on this edition's own pages only. */
 export function confidenceRow(venue: Venue, url: string): Row | null {
   const now = venue.source.confidence ?? 'confirmed';
-  const own = [venue.links?.cfp, venue.links?.website].some((l) => l && URL.canParse(l) && site(l) === site(url));
-  if (now === 'confirmed' || !own || !venue.deadlines.length) return null;
+  if (now === 'confirmed' || !isOwnPage(venue, url) || !venue.deadlines.length) return null;
   return {
     id: 'confidence', target: 'confidence', label: 'Confidence', status: 'change', from: now, to: 'confirmed', excerpt: url, method: 'this page',
     note: 'Available once every recorded deadline has been seen on this page and settled.',
@@ -86,14 +91,18 @@ export function blankVenue(series: Series, year: number, url: string, now: Date)
   };
 }
 
-function missing(v: Venue): string[] {
+function missing(v: Venue, added?: Series): string[] {
   const gaps = [
     !v.topics.length && 'topics (three to six, from taxonomy.json)',
     v.location.city === 'unconfirmed' && 'location.city',
     v.location.country === 'unconfirmed' && 'location.country',
     !v.location.format && 'location.format',
   ].filter(Boolean);
-  return gaps.length ? [`Proposed from the browser extension. Still to be filled in from the conference's pages: ${gaps.join(', ')}.`] : [];
+  const sharing = knownSeries.filter((s) => s.name.toLowerCase() === added?.name.toLowerCase() && !s.distinguisher);
+  return [
+    ...(gaps.length ? [`Proposed from the browser extension. Still to be filled in from the conference's pages: ${gaps.join(', ')}.`] : []),
+    ...sharing.map((s) => `Shares its short name with series "${s.id}", which needs a \`distinguisher\` in series.json too.`),
+  ];
 }
 
 const slug = (s: string): string => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -141,7 +150,7 @@ export function buildProposal(input: {
     base: { verifiedOn: isNew ? null : base.source.verifiedOn, dataUpdated: input.dataUpdated },
     source: { url, retrievedAt: now.toISOString() },
     changes: accepted.map(({ target, from, to, excerpt, method }) => ({ target, from, to, excerpt, method })),
-    record: isNew ? { _quarantine: missing(record), ...record } : record,
+    record: isNew ? { _quarantine: missing(record, input.series), ...record } : record,
     otherDeadlines: accepted.flatMap((r) => r.other ?? []),
     ...(input.series ? { series: input.series } : {}),
   };

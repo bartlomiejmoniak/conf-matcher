@@ -82,6 +82,32 @@ describe('a deadline against the record', () => {
   });
 });
 
+describe('dates that cannot belong to this record', () => {
+  it('refuses a jump of many months, either way', () => {
+    for (const line of ['Paper: Jul 27, 2027', 'Paper: Jul 27, 2026']) {
+      const c = compare(venue([paper('2027-01-20')]), line);
+      expect(c.rows).toEqual([]);
+      expect(c.unused[0]!.reason).toMatch(/four months/);
+    }
+  });
+  it('refuses a new stage from another year', () =>
+    expect(compare(venue([paper('2027-01-20')]), 'Abstract: Jan 13, 2025').unused[0]!.reason).toMatch(/year/));
+  it('matches a named round to the same round', () => {
+    const v = venue([paper('2026-08-01', { stage: 'Paper (cycle 1)' }), paper('2027-01-20', { stage: 'Paper (cycle 2)' })]);
+    expect(compare(v, 'Cycle 2 paper submission: Jan 27, 2027').after.deadlines[1]).toMatchObject({ date: '2027-01-20', extendedTo: '2027-01-27' });
+  });
+  it('knows a round recorded under another name by its date, and does not add it twice', () => {
+    const v = venue([paper('2026-06-01', { stage: 'Round 1' }), paper('2026-08-28', { stage: 'Round 2' })]);
+    expect(compare(v, 'Round 2 paper submission deadline: August 28, 2026').rows).toMatchObject([{ status: 'same', target: 'deadline Round 2' }]);
+    expect(compare(v, 'Round 2 paper submission deadline: August 30, 2026').rows).toEqual([]);
+  });
+  it('does not take event registration for the recorded paper registration', () => {
+    const v = venue([paper('2026-11-10', { stage: 'Registration' })]);
+    expect(compare(v, 'Registration deadline: Nov 20, 2026').after.deadlines).toEqual(v.deadlines);
+    expect(compare(v, 'Paper registration: Nov 20, 2026').after.deadlines[0]).toMatchObject({ extendedTo: '2026-11-20' });
+  });
+});
+
 describe('a date the page only calls "deadline"', () => {
   it('waits until the reader says which one it is', () =>
     expect(compare(venue([]), 'Deadline: Jan 20, 2027').rows).toMatchObject([{ status: 'needs kind', found: 0, label: 'Deadline' }]));

@@ -122,6 +122,17 @@ async function openPopup(cdp, extensionId, url) {
     await p.fill('.px-year input', '2027');
     await p.evaluate(`new Promise((r) => setTimeout(r, 50))`);
     await p.press('Use year');
+    const settle = () => p.evaluate(`new Promise((r) => setTimeout(r, 50))`);
+    const focused = () => p.evaluate(`document.activeElement.tagName + ' ' + document.activeElement.type`);
+    await settle();
+    assert.equal(await focused(), 'INPUT checkbox', 'focus moves on to the row');
+    await p.press('Undo');
+    await settle();
+    assert.equal(await focused(), 'INPUT text', 'undo asks for the year again');
+    await p.fill('.px-year input', '2027');
+    await settle();
+    await p.press('Use year');
+    await settle();
     await p.evaluate(`document.querySelectorAll('.px-rows input[type=checkbox]:not(:disabled)').forEach((c) => c.click())`);
     await p.shot('ticked', 'dark');
     let { file, json } = await saved(p);
