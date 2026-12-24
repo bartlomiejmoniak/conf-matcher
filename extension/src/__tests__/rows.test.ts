@@ -108,6 +108,7 @@ describe('event, place and link', () => {
     const targets = (city: string, country: string) =>
       withEvent(venue([], { event: { start: '2027-05-03', end: '2027-05-07' }, location: { city, country, format: 'in-person' } }), place).map((r) => `${r.target} ${r.status}`);
     expect(targets('TBA', '—')).toEqual(['event same', 'city new', 'country new']);
+    expect(targets('TBA (rumored Brazil)', 'TBA')).toEqual(['event same', 'city new', 'country new']);
     expect(targets('Boston', 'USA')).toEqual(['event same', 'city same', 'country same']);
   });
   it('offers the page as the CFP link when the record has none', () => {

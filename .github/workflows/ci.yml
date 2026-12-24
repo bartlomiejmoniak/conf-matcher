@@ -29,3 +29,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx vite build
+
+  # Separate, so that a fault in the extension never hides one in the site.
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ext:typecheck
+      - run: npm run ext:test

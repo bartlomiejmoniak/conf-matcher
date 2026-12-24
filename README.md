@@ -57,6 +57,7 @@ src/lib/                the domain layer, framework-free and unit-tested
 src/views/              Browse · Detail · Series · Compare · Watchlist · Papers
 _ds/modernist-*/        the Modernist design system — every colour and space comes from here
 scripts/                validate.mjs, build-venues.mjs
+extension/              the browser extension that reads conference pages; see its README
 docs/                   DEPLOYMENT.md, SCHEMA_CHANGES.md, the original design prototype
 ```
 

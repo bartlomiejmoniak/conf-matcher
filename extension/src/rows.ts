@@ -145,7 +145,7 @@ function deadlineRows(x: Extraction, venue: Venue, taxonomy: Taxonomy, unused: E
   return rows;
 }
 
-const EMPTY = /^(?:|—|-|tba|tbd|unconfirmed)$/i;
+const EMPTY = /^(?:$|—|-$|tb[adc]\b|unconfirmed$)/i;
 /** The names the data already uses. */
 const COUNTRY_NAMES: Record<string, string> = { 'united states': 'USA', 'united states of america': 'USA', us: 'USA', 'u.s.a.': 'USA', 'united kingdom': 'UK', 'great britain': 'UK' };
 const country = (name: string): string => COUNTRY_NAMES[name.toLowerCase()] ?? name;
